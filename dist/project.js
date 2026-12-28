@@ -50,7 +50,7 @@ export function project(g, runner, commands, agent) {
             case 'health':
                 fields();
                 return {
-                    version: '0.7.0',
+                    version: '0.8.0',
                     permission: g.permission ?? null,
                     bash: !!g.permission,
                     agent: !!g.agent,

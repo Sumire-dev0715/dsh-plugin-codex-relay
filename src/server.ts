@@ -28,6 +28,7 @@ export async function body(req: IncomingMessage) {
 }
 
 export type ReplySink = {
+  attachment(grantId: string, id: string, index: number, offset: number): unknown
   deliver(grantId: string, id: string, text: string): 'accepted' | 'unknown' | 'conflict'
 }
 
@@ -52,6 +53,15 @@ export function service(auth: ReturnType<typeof loadGrant>, runner: Runner, agen
   // File revisions and DSH observations form one transaction. Keep that lane
   // ordered, without blocking independent command, status or directory requests.
   async function schedule(op: string, data: Record<string, unknown>, signal: AbortSignal) {
+    if (op === 'attachment') {
+      const { id, index, offset } = data
+      check(Object.keys(data).length === 3 && typeof id === 'string' && /^[a-f0-9]{32}$/.test(id))
+      check(typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < 10)
+      check(typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0)
+      const part = sink?.()?.attachment(grant.id, id, index, offset)
+      check(part, 'attachment_unavailable', 404)
+      return part
+    }
     if (op === 'reply') {
       const { id, text } = data
       check(Object.keys(data).length === 2 && typeof id === 'string' && /^[a-f0-9]{32}$/.test(id))

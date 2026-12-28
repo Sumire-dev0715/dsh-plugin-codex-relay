@@ -1,3 +1,4 @@
+import { composerCss } from './composer-style'
 export const css = `
       .dotbox{color-scheme:light dark;background:light-dark(#fff,#1b1b1b);color:CanvasText;text-align:left;width:min(1080px,96vw);overflow:hidden;--rail:240px;--side:light-dark(#f6f6f6,#101010);
         height:min(760px,92vh);margin:auto;padding:0;border:none;border-radius:16px;font:14px/1.55 system-ui;
@@ -51,11 +52,6 @@ export const css = `
       .dotbox button:disabled{opacity:.48;cursor:default}
       .dotbox main>footer{border-top:1px solid var(--line)}
       .dotbox details{width:100%}
-      .dotbox .options{max-height:35vh;overflow:auto}
-      .dotbox .preferences{display:grid;grid-template-columns:minmax(0,1fr) minmax(94px,30%);gap:10px}
-      .dotbox .options label{margin:6px 0 4px;font-size:13px}
-      .dotbox .options input,.dotbox .options select{display:block;height:36px;margin:3px 0}
-      .dotbox .options option{background:Canvas;color:CanvasText}
       .dotbox .warning{background:#d977061f;padding:8px 14px}
       .dotbox .chat{padding:0 18px 18px}
       .dotbox .chat .history{padding:22px 10px}
@@ -65,21 +61,9 @@ export const css = `
       .dotbox .welcome p{opacity:.7;margin:0 0 22px}
       .dotbox .welcome button{border-radius:24px;padding:8px 18px}
       .dotbox .user{background:var(--fill);border-radius:18px;padding:10px 16px;margin-left:auto;width:fit-content;max-width:86%}
-      .dotbox .binding{font-size:13px;padding:8px 10px;margin:0 0 8px;overflow:auto;max-height:30vh}
-      .dotbox .binding summary{cursor:pointer}
-      .dotbox .binding small{margin:5px 0}
-      .dotbox .binding>div{display:flex;gap:6px}
-      .dotbox .binding input{min-width:0}
-      .dotbox .binding button{flex:none}
       .dotbox .chat>footer{background:light-dark(#fff,#292929);border:1px solid var(--line);border-radius:24px;padding:10px 12px;box-shadow:0 3px 14px #0000000a;gap:6px}
-      .dotbox .chat>footer textarea{background:none;border:none;padding:6px;min-height:50px;max-height:25vh;resize:vertical;font-size:15px}
       .dotbox .chat>footer textarea:focus{outline:none}
       .dotbox .chat>footer:focus-within{border-color:color-mix(in srgb,currentColor 32%,transparent)}
-      .dotbox .options:not([open]){width:auto;max-width:78%;font-size:13px}
-      .dotbox .options summary{padding:5px}
-      .dotbox .destination{flex:1;text-align:right;margin-right:4px;min-width:65px}
-      .dotbox .chat .submit{width:34px;height:34px;border:none;border-radius:50%;display:grid;place-items:center;padding:0;background:CanvasText;color:Canvas}
-      .dotbox .chat .submit:disabled{opacity:.32}
       @media(max-width:680px){
         .dotbox>header{padding:0 10px;height:50px;gap:4px}
         .dotbox>header .menu{display:grid}
@@ -92,9 +76,8 @@ export const css = `
         .dotbox .chat{padding:0 10px 10px}
         .dotbox .welcome h3{font-size:21px}
         .dotbox .chat>footer{padding:8px 10px;gap:3px}
-        .dotbox .options:not([open]){max-width:100%;overflow:hidden}
-        .dotbox .options summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       }
+      ${composerCss}
       .dotbox .connections .history[hidden]{display:none}
       .dotbox .switcher{display:flex;gap:6px;margin:14px 22px 0;border-bottom:1px solid var(--line)}
       .dotbox .switcher button{border:none;border-radius:0;padding:8px 12px;border-bottom:2px solid transparent;opacity:.75}
@@ -129,7 +112,6 @@ export const css = `
         .dotbox .history{padding:12px}
         .dotbox .switcher{margin:8px 12px 0}
       }
-      .dotbox textarea{min-height:76px;resize:vertical}
       .dotbox input,.dotbox select,.dotbox textarea{min-width:0}
       .dotbox h3{font-size:18px;font-weight:600;margin-bottom:14px}
 `

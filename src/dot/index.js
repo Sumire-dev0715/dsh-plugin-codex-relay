@@ -1,3 +1,4 @@
+import { attachments, transferQueue } from './attachments.js'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -17,11 +18,12 @@ export function owner(req, peer) {
 }
 
 async function input(req) {
+  const limit = req.headers['x-dot-files'] === '1' ? 15 * 1024 * 1024 : 98304
   const chunks = []
   let length = 0
   for await (const part of req) {
     length += part.length
-    ensure(length <= 98304, '请求过大')
+    ensure(length <= limit, '请求过大')
     chunks.push(part)
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -36,6 +38,7 @@ export function bridge(dir, current, gmail) {
   catch (err) { if (err.code !== 'ENOENT') throw err }
   const db = openStore(join(dir, 'relay.sqlite'), dir)
   if (!config && db.previous()) config = settings(JSON.parse(db.previous()))
+  const transfers = transferQueue()
   let syncing, sending = false
   const account = () => JSON.stringify(config || {})
   async function control(data) {
@@ -45,7 +48,7 @@ export function bridge(dir, current, gmail) {
       config, scope, ...gmail.status(),
       connected: !!config && config.sender === gmail.status().identity, ...db.view(key, data.selected || ''),
     }
-    if (['bind', 'move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
+    if (['move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
       ensure(config && JSON.stringify(settings(data.config || {})) === key, '设置已变化，请重新选择聊天')
       db.organize(key, data)
       return {}
@@ -62,11 +65,15 @@ export function bridge(dir, current, gmail) {
       ensure(!sending, '上一封邮件正在发送')
       ensure(JSON.stringify(settings(data.config || {})) === key, '设置已变化，请核对收件人')
       if (!direct) ensure(scope && scope.id === data.grant, '授权已变化，请核对当前项目')
-      const { turn, chat } = direct ? db.beginDirect(key, data) : db.begin(key, scope, data)
+      const { email, remote, summary } = attachments(data, direct)
+      const queue = transfers.reserve(remote, scope)
+      const input = { ...data, files: summary }
+      const { turn, chat } = direct ? db.beginDirect(key, input) : db.begin(key, scope, input)
+      queue(turn.id)
       const request = direct ? { subject: '[Dot] ' + turn.id, body: turn.prompt } : message(config, turn, chat)
       sending = true
       try {
-        const thread = await send(api, config, request)
+        const thread = await send(api, config, { ...request, files: email })
         if (direct) db.sentDirect(turn.id, thread)
         else db.sent(turn.id, thread)
         return { selected: turn.chat }
@@ -85,6 +92,7 @@ export function bridge(dir, current, gmail) {
       const tmp = path + '.' + randomUUID()
       writeFileSync(tmp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
       renameSync(tmp, path)
+      if (JSON.stringify(next) !== key) transfers.clear()
       config = next
     } else if (data.op === 'login') {
       return { url: await gmail.login(data.switchAccount ? undefined : config?.sender) }
@@ -94,9 +102,16 @@ export function bridge(dir, current, gmail) {
   }
   return {
     control,
-    sink: { deliver: db.deliver },
+    sink: {
+      attachment: transfers.read,
+      deliver(grant, id, text) {
+        const status = db.deliver(grant, id, text)
+        if (status === 'accepted') transfers.release(id)
+        return status
+      },
+    },
     idle: () => !sending && !syncing,
-    close() { gmail.disconnect(); db.close() },
+    close() { transfers.clear(); gmail.disconnect(); db.close() },
   }
 }
 

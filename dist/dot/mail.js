@@ -1,16 +1,31 @@
+import { randomUUID } from 'node:crypto';
 import { ensure } from './core.js';
 const base64 = text => Buffer.from(text).toString('base64');
 export function encode(config, message) {
-    const raw = [
+    const headers = [
         'From: ' + config.sender,
         'To: ' + config.dot,
         'Subject: ' + message.subject,
         'MIME-Version: 1.0',
+    ];
+    const wrap = data => data.match(/.{1,76}/g)?.join('\r\n') || '';
+    const text = [
         'Content-Type: text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding: base64',
-        '',
-        base64(message.body).match(/.{1,76}/g).join('\r\n'),
-    ].join('\r\n');
+        'Content-Transfer-Encoding: base64', '', wrap(base64(message.body)),
+    ];
+    const parts = [];
+    if (message.files?.length) {
+        const boundary = 'relay-' + randomUUID();
+        parts.push(`Content-Type: multipart/mixed; boundary="${boundary}"`, '', '--' + boundary, ...text);
+        for (const file of message.files) {
+            const name = encodeURIComponent(file.name).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16));
+            parts.push('--' + boundary, 'Content-Type: ' + file.type, "Content-Disposition: attachment; filename*=UTF-8''" + name, 'Content-Transfer-Encoding: base64', '', wrap(file.data));
+        }
+        parts.push('--' + boundary + '--', '');
+    }
+    else
+        parts.push(...text);
+    const raw = [...headers, ...parts].join('\r\n');
     return Buffer.from(raw).toString('base64url');
 }
 // The result is always rendered as a text node, never as HTML.

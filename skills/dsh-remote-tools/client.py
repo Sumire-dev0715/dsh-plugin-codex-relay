@@ -2,7 +2,9 @@
 """Private DSH client. Credentials are read only from the current environment."""
 import argparse
 import base64
+import hashlib
 import json
+import tempfile
 import os
 from pathlib import Path
 import re
@@ -40,13 +42,60 @@ def call(action, data):
         raise SystemExit(f"HTTP {exc.code} {error}") from None
 
 
+def attachments(turn):
+    """Download only this turn's files into a new private, non-project directory."""
+    directory = Path(tempfile.mkdtemp(prefix="relay-", dir="/tmp"))
+    files = []
+    count, total = 1, 0
+    try:
+        while len(files) < count:
+            index = len(files)
+            def fetch(offset):
+                return call("attachment", {"id": turn, "index": index, "offset": offset})
+
+            part = fetch(0)
+            count, size = part["count"], part["size"]
+            total += size
+            if not (index < count <= 10 and size > 0 and total <= 10 * 1024 * 1024):
+                raise ValueError("Invalid attachment limits")
+            name = part["name"]
+            suffix = Path(name).suffix
+            path = directory / (str(index + 1) + (suffix if re.fullmatch(r"\.[A-Za-z0-9]{1,12}", suffix) else ""))
+            digest = hashlib.sha256()
+            expected = part["digest"]
+            with path.open("xb") as dest:
+                while True:
+                    data = base64.b64decode(part["data"], validate=True)
+                    if not data or dest.tell() + len(data) > size:
+                        raise ValueError("Invalid attachment chunk")
+                    digest.update(data)
+                    dest.write(data)
+                    if dest.tell() == size:
+                        break
+                    part = fetch(dest.tell())
+            if digest.hexdigest() != expected:
+                raise ValueError("Attachment checksum mismatch")
+            files.append({"name": name, "path": str(path), "size": size})
+        return files
+    except BaseException:
+        for child in directory.iterdir():
+            child.unlink()
+        directory.rmdir()
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices="health bash jobs poll cancel list read write edit preview agents agent result reply".split())
+    parser.add_argument("action", choices="health bash jobs poll cancel list read write edit preview agents agent result reply attachments".split())
     parser.add_argument("json", nargs="?", default="{}", help="JSON object or - for stdin")
-    parser.add_argument("--turn", help="reply only: take plain UTF-8 text from stdin")
+    parser.add_argument("--turn", help="turn ID for reply or attachments")
     parser.add_argument("--jpeg", type=Path, help="create new JPEG from preview")
     args = parser.parse_args()
+    if args.action == 'attachments':
+        if args.json != '{}' or args.jpeg or not re.fullmatch(r'[a-f0-9]{32}', args.turn or ''):
+            parser.error('attachments requires --turn with a 32-character turn ID')
+        print(json.dumps(attachments(args.turn), ensure_ascii=False))
+        return
     if args.turn is not None:
         if args.action != "reply" or args.json != "{}" or not re.fullmatch(r"[a-f0-9]{32}", args.turn):
             parser.error("--turn requires reply and a 32-character turn ID")

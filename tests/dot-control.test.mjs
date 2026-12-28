@@ -24,7 +24,14 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   let calls = 0
   const gmail = {
     status: () => ({ identity: 'me@example.org' }), disconnect() {},
-    api: () => async () => {
+    api: () => async route => {
+      if (route.startsWith('messages?')) return { messages: [{ id: 'new' }] }
+      if (route === 'messages/new?format=full') return {
+        id: 'new', threadId: 't', internalDate: String(Date.now()), payload: {
+          headers: [{ name: 'From', value: config.dot }], mimeType: 'text/plain',
+          body: { data: Buffer.from('任务 ID：01234567-89ab-cdef-0123-456789abcdef').toString('base64url') },
+        },
+      }
       calls++
       if (calls > 1) throw Error('timeout')
       return { threadId: 't' }
@@ -40,8 +47,9 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   const { selected } = await app.control({ ...input, model: 'GPT-6.3 Astra', effort: '中' })
   assert.equal(app.sink.deliver('g', input.id, '完成'), 'accepted')
   const follow = { ...input, id: '2'.repeat(32), chatId: selected }
-  await assert.rejects(app.control(follow), /先确认/)
-  await app.control({ op: 'bind', config, chatId: selected, task: '01234567-89ab-cdef-0123-456789abcdef' })
+  await assert.rejects(app.control(follow), /等待 Dot/)
+  await assert.rejects(app.control({ op: 'bind', config, chatId: selected, task: '01234567-89ab-cdef-0123-456789abcdef' }))
+  await app.control({ op: 'sync' })
   assert.ok((await app.control(follow)).warning)
   await assert.rejects(app.control(follow))
   assert.equal(calls, 2)

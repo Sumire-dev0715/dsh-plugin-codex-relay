@@ -25,7 +25,9 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.endsWith('/messages/send')) {
     const raw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString()
     const next = raw.match(/^Subject: (.+)$/m)[1]
-    const body = Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString()
+    const mixed = raw.includes('multipart/mixed')
+    const text = raw.split('\r\n\r\n')[mixed ? 2 : 1].split('\r\n--')[0]
+    const body = Buffer.from(text, 'base64').toString()
     if (next.startsWith('[Dot] ')) {
       assert.equal(body, '给 Dot 的问候')
       direct = next
@@ -35,8 +37,13 @@ globalThis.fetch = async (input, options) => {
     assert.ok(body.includes('client.py health') && body.includes('reply --turn ' + next.split(' ')[1]))
     assert.ok(body.includes('模型「GPT-6.3 Astra」'))
     if (!subject) {
+      assert.ok(mixed && raw.includes('image/png') && !raw.includes('private.txt'))
+      assert.match(body, /service_tier=Fast/)
+      assert.match(body, /attachments --turn [0-9a-f]{32} 获取本轮 1 个/)
       assert.ok(body.includes('新建独立') && body.endsWith('测试任务') && body.includes('推理强度「Medium」'))
     } else {
+      assert.ok(!mixed && body.includes('service_tier=Standard'))
+      assert.match(body, /attachments --turn [0-9a-f]{32} 获取本轮 1 个/)
       assert.notEqual(next, subject)
       assert.equal(next.split(' ')[0], subject.split(' ')[0])
       assert.ok(body.includes('仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef'))

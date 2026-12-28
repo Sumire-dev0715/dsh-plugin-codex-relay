@@ -1,4 +1,5 @@
 import importlib.util
+import tempfile
 import io
 import os
 from pathlib import Path
@@ -15,6 +16,29 @@ spec.loader.exec_module(client)
 
 @patch.dict(os.environ, {"DSH_REMOTE_URL": "https://insp.example.ts.net", "DSH_REMOTE_KEY": "fake"})
 class ClientTests(unittest.TestCase):
+    def test_attachments(self):
+        part = {"name": "../../test.png", "count": 1, "size": 2,
+                "digest": client.hashlib.sha256(b"ab").hexdigest()}
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent) / "private"
+            folder.mkdir()
+            with patch.object(client.tempfile, "mkdtemp", return_value=str(folder)), \
+                    patch.object(client, "call", side_effect=[dict(part, data="YQ=="), dict(part, data="Yg==")]):
+                result = client.attachments("a" * 32)
+            path = Path(result[0]["path"])
+            self.assertEqual(path, folder / "1.png")
+            self.assertEqual(path.read_bytes(), b"ab")
+
+    def test_attachments_cleanup_on_mismatch(self):
+        part = {"name": "x", "count": 1, "size": 1, "digest": "invalid", "data": "YQ=="}
+        with tempfile.TemporaryDirectory() as parent:
+            folder = Path(parent) / "private"
+            folder.mkdir()
+            with patch.object(client.tempfile, "mkdtemp", return_value=str(folder)), \
+                    patch.object(client, "call", return_value=part), self.assertRaises(ValueError):
+                client.attachments("a" * 32)
+            self.assertFalse(folder.exists())
+
     @patch("urllib.request.build_opener")
     @patch("sys.stdout", new_callable=io.StringIO)
     @patch("sys.argv", ["client.py", "reply", "--turn", "a" * 32])

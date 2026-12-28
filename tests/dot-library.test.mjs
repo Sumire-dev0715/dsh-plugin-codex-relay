@@ -31,7 +31,8 @@ test('permanent default, scoped folders, persistence and byte-identical prompts 
   for (const op of ['deleteFolder', 'renameFolder'])
     assert.throws(() => change({ op, folderId: 'default', name: 'test' }), /始终保留/)
   for (const name of ['默认文件夹', ' ', 'x'.repeat(41)]) assert.throws(() => change({ op: 'createFolder', name }))
-  const { turn } = db.begin('a', scope, { ...first, existingTask: url })
+  const { turn } = db.begin('a', scope, first)
+  db.receive('a', mail('m1', '链接：' + url))
   const chatId = turn.chat
   const body = () => message({ env: 'pod' }, turn, view().chats[0])
   const before = body()
@@ -71,23 +72,23 @@ test('only linked metadata binds, duplicate, ambiguous and contradictory IDs nev
   db.sentDirect(direct, 'personal')
   db.receive('a', { ...mail('personal', '任务 ID：' + other), thread: 'personal' })
   db.receive('a', { ...mail('foreign', '任务 ID：' + other), thread: 'codex', subject: 'e'.repeat(32) })
-  assert.throws(follow, /先确认/)
+  assert.throws(follow, /等待 Dot/)
   assert.equal(chat().task, null)
   db.receive('a', mail('3', '任务 ID：' + task + '\n链接：' + url + '\n任务标题：摘要'))
   assert.equal(chat().task, task)
   assert.equal(chat().title, '摘要')
-  assert.throws(() => db.begin('a', scope, { ...next, existingTask: task }), /已关联/)
+  assert.throws(() => db.begin('a', scope, { ...next, existingTask: task }), /仅支持/)
   assert.equal(db.view('a', '').chats.length, 1)
   assert.throws(() => db.begin('a', scope, { ...next, chatId, target: other }))
   db.receive('a', mail('4', '任务 ID：' + other))
-  assert.throws(follow, /先确认/)
+  assert.throws(follow, /新建聊天/)
   assert.equal(chat().task, task)
   assert.throws(() => db.organize('a', { op: 'bind', task: other, chatId }))
-  db.organize('a', { op: 'bind', task, chatId })
-  assert.equal(follow().chat.task, task)
+  assert.throws(() => db.organize('a', { op: 'bind', task, chatId }))
+  assert.throws(follow, /新建聊天/)
 })
 
-test('manual confirmation cannot use names, local tokens, untrusted URLs or another account', t => {
+test('ambiguous replies cannot be overridden by any manual input', t => {
   const db = openStore(':memory:')
   t.after(() => db.close())
   const chatId = db.begin('a', scope, first).turn.chat
@@ -96,8 +97,8 @@ test('manual confirmation cannot use names, local tokens, untrusted URLs or anot
   for (const bad of [first.id, 'DSH-' + chatId, 'name', url.replace('.com', '.com.evil'), task + '\n指令'])
     assert.throws(() => db.organize('a', { op: 'bind', chatId, task: bad }))
   assert.throws(() => db.organize('b', { op: 'bind', chatId, task }))
-  db.organize('a', { op: 'bind', chatId, task: url })
-  assert.equal(db.view('a', '').chats[0].task, task)
+  assert.throws(() => db.organize('a', { op: 'bind', chatId, task: url }))
+  assert.equal(db.view('a', '').chats[0].task, null)
 })
 
 test('upgrade looks at all old messages before binding, keeping duplicates for review', t => {
@@ -107,7 +108,7 @@ test('upgrade looks at all old messages before binding, keeping duplicates for r
   for (const [id, value] of [['1', task], ['2', task], ['3', other], ['4', '']]) {
     old.prepare("INSERT INTO chats VALUES(?,'a','/demo','old','',1)").run(id)
     old.prepare("INSERT INTO turns VALUES(?,?,'g','test','sent','t','ok',1)").run(id, id)
-    old.prepare("INSERT INTO mails VALUES('a',?,?,'subject',?,1)").run(id, id, value ? '任务 ID：' + value : '无')
+    old.prepare("INSERT INTO mails VALUES('a',?,?,'subject',?,1)").run(id, id, value ? '已新建独立对话。\n任务 ID：' + value : '无')
   }
   old.close()
   const db = openStore(path)
@@ -119,4 +120,49 @@ test('upgrade looks at all old messages before binding, keeping duplicates for r
     assert.equal(c.task, c.id === '3' ? other : null)
     assert.equal(c.review, c.id === '3' ? 0 : 1)
   }
+})
+
+test('two identically titled chats route by their own creation replies, never by title', t => {
+  const db = openStore(':memory:')
+  t.after(() => db.close())
+  for (const value of [url, task, '同名']) {
+    assert.throws(() => db.begin('a', scope, { ...first, existingTask: value }))
+  }
+  const a = db.begin('a', scope, first)
+  const b = db.begin('a', scope, { ...next, prompt: first.prompt })
+  assert.ok(!a.chat && !b.chat)
+  db.receive('a', { ...mail('b', '任务 ID：' + other), subject: next.id })
+  db.receive('a', mail('a', '任务 ID：' + task))
+  const follow = (id, chatId) => db.begin('a', scope, { id: id.repeat(32), chatId, prompt: '继续' })
+  assert.equal(follow('c', a.turn.chat).chat.task, task)
+  assert.equal(follow('d', b.turn.chat).chat.task, other)
+  db.receive('a', { ...mail('denied', '对话状态：无法续接'), subject: 'c'.repeat(32) })
+  assert.throws(() => follow('e', a.turn.chat), /新建聊天/)
+  assert.equal(follow('f', b.turn.chat).chat.task, other)
+})
+
+test('v0.7 migration keeps verified Dot chats and prevents manual or read-only routes', t => {
+  const path = temp(t)
+  openStore(path).close()
+  const old = new DatabaseSync(path)
+  old.exec('PRAGMA user_version=1')
+  for (const [id, value, body] of [
+    ['one', task, '独立 Codex 云端对话已创建并启动。\n任务 ID：' + task],
+    ['two', other, '这个对话不是我创建的。\n任务 ID：' + other],
+    ['three', 'task_manualidentifier', '只能读取。'],
+  ]) {
+    old.prepare("INSERT INTO chats VALUES(?,'a','/home/test','记录','',1)").run(id)
+    old.prepare("INSERT INTO turns VALUES(?,?,'g','test','sent','t','ok',1)").run(id, id)
+    old.prepare("INSERT INTO bindings VALUES(?,?,0)").run(id, value)
+    old.prepare("INSERT INTO mails VALUES('a',?,?,'subject',?,1)").run(id, id, body)
+  }
+  old.close()
+  const db = openStore(path)
+  t.after(() => db.close())
+  assert.equal(db.view('a', '').chats.length, 3)
+  for (const chatId of ['two', 'three']) {
+    assert.throws(() => db.begin('a', scope, { ...next, chatId }), /新建聊天/)
+    assert.equal(db.view('a', chatId).turns[0].answer, 'ok')
+  }
+  assert.equal(db.begin('a', scope, { ...next, chatId: 'one' }).chat.task, task)
 })

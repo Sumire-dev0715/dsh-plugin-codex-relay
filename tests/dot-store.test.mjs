@@ -16,7 +16,7 @@ test('new and continued conversations, idempotence, isolation and late mail', t 
   const next = { ...input, id: 'b'.repeat(32), chatId: turn.chat }
   assert.throws(() => store.begin('b', scope, next))
   assert.throws(() => store.begin('a', { ...scope, root: '/other' }, next))
-  store.organize('a', { op: 'bind', chatId: turn.chat, task: '01234567-89ab-cdef-0123-456789abcdef' })
+  store.receive('a', { id: '0', subject: input.id, body: '任务 ID：01234567-89ab-cdef-0123-456789abcdef', created: 0 })
   const follow = store.begin('a', scope, next)
   assert.match(message(config, follow.turn, follow.chat).body, /仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef/)
   assert.equal(store.deliver('old', input.id, 'ok'), 'unknown')
@@ -29,8 +29,8 @@ test('new and continued conversations, idempotence, isolation and late mail', t 
   store.receive('a', mail)
   store.receive('a', { ...mail, id: '2', thread: 'other', subject: next.id })
   store.receive('a', { ...mail, id: '3', thread: 'other' })
-  assert.deepEqual(store.view('a', turn.chat).mails.map(m => m.turn).sort(), [input.id, next.id])
-  assert.equal(store.view('a', 'inbox').mails.length, 3)
+  assert.deepEqual(store.view('a', turn.chat).mails.map(m => m.turn).sort(), [input.id, input.id, next.id])
+  assert.equal(store.view('a', 'inbox').mails.length, 4)
   assert.equal(store.view('b', turn.chat).turns.length, 0)
   assert.equal(store.view('a', turn.chat).turns[0].answer, 'ok')
 })
@@ -46,7 +46,7 @@ test('model requests are optional, belong to one turn and do not change routing'
   assert.match(mail.body, /无法设置或确认/)
   assert.equal(mail.body.split('\n').filter(line => !/^(Dot 请在提交|请在邮件中注明)/.test(line)).join('\n'), plain.body)
   assert.doesNotMatch(plain.body, /推理强度|模型/)
-  db.organize('a', { op: 'bind', chatId: first.turn.chat, task: '01234567-89ab-cdef-0123-456789abcdef' })
+  db.receive('a', { id: '0', subject: input.id, body: '任务 ID：01234567-89ab-cdef-0123-456789abcdef', created: 0 })
   const follow = db.begin('a', scope, { ...input, id: 'b'.repeat(32), chatId: first.turn.chat, effort: '高' })
   const body = message(config, follow.turn, follow.chat).body
   assert.ok(body.includes('仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef'))
