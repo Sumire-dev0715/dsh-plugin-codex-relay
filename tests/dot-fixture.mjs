@@ -24,9 +24,19 @@ globalThis.fetch = async (input, options) => {
   if (url.pathname.endsWith('/profile')) return Response.json({ emailAddress: 'user@example.com' })
   if (url.pathname.endsWith('/messages/send')) {
     const raw = Buffer.from(JSON.parse(options.body).raw, 'base64url').toString()
-    subject = raw.match(/^Subject: (.+)$/m)[1]
+    const next = raw.match(/^Subject: (.+)$/m)[1]
     const body = Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString()
-    assert.ok(body.includes('测试任务') && body.includes('client.py health'))
+    assert.ok(body.includes('client.py health') && body.includes('reply --turn ' + next.split(' ')[1]))
+    assert.ok(body.includes('模型「GPT-6.3 Astra」'))
+    if (!subject) {
+      assert.ok(body.includes('新建独立') && body.endsWith('测试任务') && body.includes('推理强度「中」'))
+    } else {
+      assert.notEqual(next, subject)
+      assert.equal(next.split(' ')[0], subject.split(' ')[0])
+      assert.ok(body.includes('仅继续原 Codex 对话 ' + subject.split(' ')[0].slice(1, -1)))
+      assert.ok(body.endsWith('测试追问') && body.includes('推理强度「高」'))
+    }
+    subject = next
     return Response.json({ threadId: 'fake' })
   }
   if (url.pathname.endsWith('/messages')) return Response.json({ messages: subject ? [{ id: '124' }, { id: '123' }] : [] })

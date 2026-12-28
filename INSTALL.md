@@ -15,7 +15,7 @@ cd dsh-plugin-codex-relay
 bash scripts/install.sh
 ```
 
-脚本使用 Git 提交里的预编译文件。安装后手动重启 DSH Web，打开 **设置 → 远程工具 → 首次连接**。如果已配置 Serve 和密钥，保留现有配置，直接更新云端安装片段。
+脚本使用 Git 提交里的预编译文件。安装后手动重启 DSH Web，打开 **Dot 对话 → 连接设置 → 远程工具 → 首次连接**。如果已配置 Serve 和密钥，保留现有配置，直接更新云端安装片段。
 
 ## 2. 通过 Tailscale 连接本机
 

@@ -2,7 +2,7 @@ import { importLegacy } from './migrate.js';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { closeSync, openSync } from 'node:fs';
-import { delivery, ensure, linkMail } from './core.js';
+import { delivery, ensure, linkMail, preferences } from './core.js';
 const uid = () => randomBytes(16).toString('hex');
 export function openStore(path, dir) {
     if (path !== ':memory:')
@@ -16,6 +16,8 @@ export function openStore(path, dir) {
       id TEXT PRIMARY KEY, chat TEXT REFERENCES chats(id), grant TEXT, prompt TEXT,
       status TEXT, thread TEXT, answer TEXT, created INTEGER);
     CREATE INDEX IF NOT EXISTS turns_by_chat ON turns(chat,created);
+    CREATE TABLE IF NOT EXISTS turn_preferences(
+      turn TEXT PRIMARY KEY REFERENCES turns(id), model TEXT NOT NULL, effort TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS mails(
       account TEXT, id TEXT, turn TEXT, subject TEXT, body TEXT, created INTEGER,
       PRIMARY KEY(account,id));
@@ -44,7 +46,8 @@ export function openStore(path, dir) {
             if (chatId) {
                 ensure(chat?.account === account && chat.project === scope.root, '请切回原项目和账号，或新建对话');
             }
-            const turn = { id, prompt, chat: chat?.id || uid(), until: scope.until };
+            const { model, effort } = preferences(input);
+            const turn = { id, prompt, model, effort, chat: chat?.id || uid(), until: scope.until };
             const now = Date.now();
             db.exec('BEGIN IMMEDIATE');
             try {
@@ -55,6 +58,9 @@ export function openStore(path, dir) {
                         .run(turn.chat, account, scope.root, prompt.trim().slice(0, 40), '', now);
                 query('INSERT INTO turns(id,chat,grant,prompt,status,created) VALUES(?,?,?,?,?,?)')
                     .run(id, turn.chat, scope.id, prompt, 'unknown', now);
+                if (model || effort)
+                    query('INSERT INTO turn_preferences(turn,model,effort) VALUES(?,?,?)')
+                        .run(id, model, effort);
                 db.exec('COMMIT');
             }
             catch (err) {
@@ -86,7 +92,8 @@ export function openStore(path, dir) {
         view(account, selected) {
             const chats = query('SELECT id,project,title,target,created FROM chats WHERE account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=chats.id) DESC').all(account);
             const active = chats.find(c => c.id === selected);
-            const turns = active ? query('SELECT id,prompt,status,answer,created FROM turns WHERE chat=? ORDER BY created').all(active.id) : [];
+            const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort ' +
+                'FROM turns t LEFT JOIN turn_preferences p ON p.turn=t.id WHERE t.chat=? ORDER BY t.created,t.rowid').all(active.id) : [];
             const mails = selected === 'inbox'
                 ? query('SELECT * FROM mails WHERE account=? ORDER BY created DESC LIMIT 100').all(account)
                 : query('SELECT m.* FROM mails m JOIN turns t ON m.turn=t.id WHERE m.account=? AND t.chat=? ORDER BY m.created').all(account, active?.id || '');

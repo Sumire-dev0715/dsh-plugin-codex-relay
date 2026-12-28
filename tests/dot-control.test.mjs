@@ -37,7 +37,7 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   const input = { op: 'send', config, prompt: '测试', id: '1'.repeat(32), grant: 'g' }
   await assert.rejects(app.control({ ...input, grant: 'stale' }))
   await assert.rejects(app.control({ ...input, config: { ...config, dot: 'other@dotmail.com' } }))
-  const { selected } = await app.control(input)
+  const { selected } = await app.control({ ...input, model: 'GPT-6.3 Astra', effort: '中' })
   assert.equal(app.sink.deliver('g', input.id, '完成'), 'accepted')
   const follow = { ...input, id: '2'.repeat(32), chatId: selected }
   assert.ok((await app.control(follow)).warning)
@@ -47,5 +47,8 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   app = bridge(dir, current, gmail)
   const { turns } = await app.control({ op: 'view', selected })
   assert.equal(turns[0].answer, '完成')
+  assert.equal(turns[0].model, 'GPT-6.3 Astra')
+  assert.equal(turns[0].effort, '中')
+  assert.equal(turns[1].model, null)
   assert.equal(turns[1].status, 'unknown')
 })

@@ -1,5 +1,7 @@
 import * as React from 'react'
+import { efforts } from '../src/dot/core.js'
 import { readLetter } from './letter'
+import { RemotePanel } from './panel'
 import { css } from './dot-style'
 
 async function api(op, args = {}) {
@@ -13,13 +15,13 @@ async function api(op, args = {}) {
   return value
 }
 
-function Setup({ state, run, busy }) {
+function MailSettings({ state, run, busy }) {
   const { config, identity, waiting } = state
   const [dot, setDot] = React.useState(config?.dot || '')
   const [env, setEnv] = React.useState(config?.env || 'pod')
   const saved = state.connected && config.dot === dot.trim() && config.env === env.trim()
-  return <div className="history"><div className="setup">
-    <h3>连接设置</h3>
+  return <div className="setup">
+    <h3>Dot 邮箱</h3>
     <b>Google 账号</b>
     <p>{identity || config?.sender || '请使用注册 OpenAI 的 Google 账号登录。'}</p>
     <small>授权范围包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。令牌保留在内存中，重启后需要重新连接。</small>
@@ -40,7 +42,27 @@ function Setup({ state, run, busy }) {
       <button disabled={busy} onClick={() => run('toggle', { enabled: false })}>停用 Dot</button>
     </div>
     <small>停用后断开 Gmail 并停止接收回传。本机历史会保留。</small>
-  </div></div>
+  </div>
+}
+
+function Connections({ state, run, busy, renderFactorySlot, picking, setPicking }) {
+  const [remote, choose] = React.useState(!state.enabled || state.connected)
+  return <main className="connections">
+    <div className="switcher" aria-label="连接设置" role="group">
+      <button aria-pressed={remote} onClick={() => choose(true)}>远程工具</button>
+      <button aria-pressed={!remote} onClick={() => choose(false)}>Gmail 与 Dot</button>
+    </div>
+    <div className="history" hidden={!remote}>
+      <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
+    </div>
+    <div className="history" hidden={remote}>
+      {state.enabled ? <MailSettings {...{ state, run, busy }} /> : <div className="intro">
+        <h3>从 DSH 发起 Codex 任务</h3>
+        <p>Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。</p>
+        <button className="primary" disabled={busy} onClick={() => run('toggle', { enabled: true })}>启用 Dot 对话</button>
+      </div>}
+    </div>
+  </main>
 }
 
 function Letter({ mail, inbox = false }) {
@@ -63,10 +85,39 @@ function Letter({ mail, inbox = false }) {
   </details>
 }
 
+function requested({ model, effort }) {
+  return [model, effort && '推理强度 ' + effort].filter(Boolean).join(' · ')
+}
+
+function Options({ chat, draft, edit, busy }) {
+  const label = requested(draft)
+  return <details className="options">
+    <summary>{label ? '请求 ' + label : '模型与推理'}{chat && (draft.target ? ' · 续接 ' + draft.target.slice(0, 32) : ' · 继续当前任务')}</summary>
+    <div className="preferences">
+      <label>模型<input aria-label="模型" list="dot-models" placeholder="不指定，可输入模型名称" maxLength={64} disabled={busy}
+        value={draft.model} onChange={e => edit({ model: e.target.value })} /></label>
+      <datalist id="dot-models"><option value="GPT-6.3 Astra" /></datalist>
+      <label>推理强度<select aria-label="推理强度" disabled={busy} value={draft.effort} onChange={e => edit({ effort: e.target.value })}>
+        <option value="">不指定</option>
+        {efforts.map(level => <option key={level}>{level}</option>)}
+      </select></label>
+    </div>
+    <small>仅通过邮件请 Dot 设置。本对话沿用上次选择，实际设置以 Dot 确认为准。</small>
+    {chat && <label>续接目标
+      <input disabled={busy} value={draft.target} placeholder="任务 ID、名称或链接，留空沿用原任务名"
+        onChange={e => edit({ target: e.target.value })} />
+      <small>原任务名　DSH-{chat.id}</small>
+    </label>}
+  </details>
+}
+
 function Turn({ turn, mails }) {
   const latest = mails.at(-1)
   return <>
-    <article className="user"><b>我</b><small>{new Date(turn.created).toLocaleString()}</small>{turn.prompt}</article>
+    <article className="user"><b>我</b>
+      <small>{new Date(turn.created).toLocaleString()}{requested(turn) && ' · 请求 ' + requested(turn)}</small>
+      {turn.prompt}
+    </article>
     <article>
       {!turn.answer && latest?.notice
         ? <div className="notice" role="status"><b>Dot · {latest.notice}</b>{latest.hint}</div>
@@ -78,14 +129,16 @@ function Turn({ turn, mails }) {
 
 function Conversation({ state, selected, run, busy, drafts }) {
   const chat = state.chats.find(c => c.id === selected)
-  const [draft, setDraft] = React.useState(drafts.get(selected) || { text: '', target: chat?.target || '' })
+  const last = state.turns.at(-1)
+  const [draft, setDraft] = React.useState(() => drafts.get(selected) || {
+    text: '', target: chat?.target || '', model: last?.model || '', effort: last?.effort || '',
+  })
   function edit(update) {
     const next = { ...draft, ...update, id: crypto.randomUUID().replaceAll('-', '') }
     setDraft(next)
     drafts.set(selected, next)
   }
   const history = React.useRef(null)
-  const last = state.turns.at(-1)
   const letters = new Map()
   for (const mail of state.mails) {
     if (!letters.has(mail.turn)) letters.set(mail.turn, [])
@@ -95,17 +148,17 @@ function Conversation({ state, selected, run, busy, drafts }) {
     history.current.scrollTop = history.current.scrollHeight
   }, [last?.id, last?.answer])
   const blocked = !state.connected ? '请在连接设置中确认 Google 账号和 Dot 邮箱'
-    : !state.scope ? '请先在远程工具中授权项目'
+    : !state.scope ? '请先在「连接设置 → 远程工具」中授权项目'
     : chat && chat.project !== state.scope.root ? '请切回原项目 ' + chat.project
     : selected && !chat ? '请重新选择对话' : ''
   async function submit() {
     const result = await run('send', {
       prompt: draft.text, target: draft.target, id: draft.id, grant: state.scope.id,
-      chatId: selected, config: state.config,
+      chatId: selected, config: state.config, model: draft.model, effort: draft.effort,
     })
     if (result) {
       drafts.delete(selected)
-      setDraft({ text: '', target: draft.target })
+      setDraft({ text: '', target: draft.target, model: draft.model.trim(), effort: draft.effort })
     }
   }
   return <main>
@@ -118,10 +171,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
       {state.turns.map(t => <Turn key={t.id} turn={t} mails={letters.get(t.id) || []} />)}
     </div>
     <footer>
-      {chat && <details><summary>{chat.target ? '续接任务 · ' + chat.target.slice(0, 32) : '继续当前任务 · 更改目标'}</summary>
-        <small>原任务名　DSH-{chat.id}</small>
-        <input disabled={busy} value={draft.target} placeholder="指定任务 ID、名称或链接，留空沿用初始任务名"
-          onChange={e => edit({ target: e.target.value })} /></details>}
+      <Options {...{ chat, draft, edit, busy }} />
       <textarea rows={3} value={draft.text} maxLength={16000} disabled={busy} placeholder="输入任务，按 Enter 换行"
         onChange={e => edit({ text: e.target.value })} />
       <small style={{ flex: 1 }} title={state.scope?.root}>{blocked || state.scope.root.split('/').pop() + ' · ' + state.config.env + ' · ' + state.config.dot}</small>
@@ -132,7 +182,8 @@ function Conversation({ state, selected, run, busy, drafts }) {
   </main>
 }
 
-function Dialog({ close }) {
+function Dialog({ close, renderFactorySlot }) {
+  const [picking, setPicking] = React.useState(false)
   const dialog = React.useRef(null)
   const drafts = React.useRef(new Map())
   const [selected, select] = React.useState('')
@@ -141,17 +192,22 @@ function Dialog({ close }) {
   const [warning, warn] = React.useState('')
   const [mailError, mailWarn] = React.useState('')
   const [epoch, refresh] = React.useState(0)
-  React.useEffect(() => {
+  // DSH renders its directory picker into document.body, outside the native dialog.
+  React.useLayoutEffect(() => {
+    if (picking) return
     const el = dialog.current
     el.showModal()
     return () => el.close()
-  }, [])
+  }, [picking])
   React.useEffect(() => {
     let gone = false, timer
     async function poll() {
       try {
         const data = await api('view', { selected })
-        if (!gone) update({ ...data, selected })
+        if (!gone) {
+          if (!data.enabled) select('setup')
+          update({ ...data, selected })
+        }
       } catch (err) {
         if (!gone) warn(err.message)
       }
@@ -210,15 +266,15 @@ function Dialog({ close }) {
       <button onClick={close}>关闭</button>
     </header>
     {problem && <div className="warning" role="alert">{problem}</div>}
-    {state && !state.enabled && <div className="intro">
-      <h3>从 DSH 发起 Codex 任务</h3>
-      <p>Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。</p>
-      <button className="primary" disabled={busy} onClick={() => run('toggle', { enabled: true })}>启用 Dot 对话</button>
+    {!state && warning && <div className="history">
+      <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
     </div>}
-    {state?.enabled && <section>
-      <nav>{nav('', '＋ 新建对话')}{nav('inbox', 'Dot 收件箱')}{nav('setup', '连接设置')}
-        {state.chats.map(c => nav(c.id, c.title))}</nav>
-      {state.selected !== selected ? null : selected === 'setup' ? <Setup state={state} run={run} busy={busy} />
+    {state && <section>
+      <nav>{state.enabled && <>{nav('', '＋ 新建对话')}{nav('inbox', 'Dot 收件箱')}</>}
+        {nav('setup', '连接设置')}
+        {state.chats?.map(c => nav(c.id, c.title))}</nav>
+      {state.selected !== selected || (!state.enabled && selected !== 'setup') ? null
+        : selected === 'setup' ? <Connections {...{ state, run, busy, renderFactorySlot, picking, setPicking }} />
         : selected === 'inbox' ? <div className="history inbox">
           <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() : '尚未同步'}</small>
           {state.mails.length ? state.mails.map(m => <Letter key={m.id} mail={readLetter(m)} inbox />)
@@ -228,13 +284,13 @@ function Dialog({ close }) {
   </dialog>
 }
 
-export function Launcher({ wide }) {
+export function Launcher({ wide, renderFactorySlot }) {
   const [open, setOpen] = React.useState(false)
   return <div>
     <button aria-label="Dot 对话" title="Dot 对话"
       style={{ padding: '6px 12px', cursor: 'pointer', color: 'inherit', border: 0, background: 'transparent', font: 'inherit' }} onClick={() => setOpen(true)}>
       {wide ? 'Dot 对话' : 'Dot'}
     </button>
-    {open && <Dialog close={() => setOpen(false)} />}
+    {open && <Dialog renderFactorySlot={renderFactorySlot} close={() => setOpen(false)} />}
   </div>
 }

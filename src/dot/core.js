@@ -14,6 +14,24 @@ export function settings(input) {
   return { sender: sender.toLowerCase(), dot: dot.toLowerCase(), env }
 }
 
+export const efforts = ['低', '中', '高', '超高']
+
+export function preferences({ model = '', effort = '' }) {
+  ensure(typeof model === 'string' && model.length <= 64 && /^[A-Za-z0-9 ._+()-]*$/.test(model)
+    && (!model.trim() || /^[A-Za-z0-9]/.test(model.trim())), '请填写模型名称，例如 GPT-6.3 Astra')
+  ensure(effort === '' || efforts.includes(effort), '请检查推理强度')
+  return { model: model.trim(), effort }
+}
+
+function preferenceLines({ model, effort }) {
+  const choices = [model && '模型「' + model + '」', effort && '推理强度「' + effort + '」'].filter(Boolean)
+  if (!choices.length) return []
+  return [
+    'Dot 请在提交本轮任务前为 Codex 设置' + choices.join('、') + '，未指定的选项保持原样。',
+    '请在邮件中注明实际设置。无法设置或确认时请明确说明，沿用当前设置继续，勿为切换模型另建对话。',
+  ]
+}
+
 export function message(config, turn, chat) {
   const name = 'DSH-' + turn.chat
   const instruction = chat
@@ -24,6 +42,7 @@ export function message(config, turn, chat) {
     subject: `[${name}] ${turn.id}`,
     body: [
       instruction,
+      ...preferenceLines(turn),
       `使用已配置的云环境「${config.env}」。请将以下任务和回传要求一起交给 Codex。`,
       'Dot 请保留邮件主题回复任务 ID 或链接及进展。若有异常请直接邮件告知，勿重复创建。',
       '',

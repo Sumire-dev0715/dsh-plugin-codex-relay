@@ -33,3 +33,36 @@ test('new and continued conversations, idempotence, isolation and late mail', t 
   assert.equal(store.view('b', turn.chat).turns.length, 0)
   assert.equal(store.view('a', turn.chat).turns[0].answer, 'ok')
 })
+
+test('model requests are optional, belong to one turn and do not change routing', t => {
+  const db = openStore(':memory:')
+  t.after(() => db.close())
+  const first = db.begin('a', scope, { ...input, model: ' GPT-6.3 Astra ', effort: '中' })
+  const mail = message(config, first.turn)
+  const plain = message(config, { ...first.turn, model: '', effort: '' })
+  assert.equal(mail.subject, plain.subject)
+  assert.match(mail.body, /模型「GPT-6.3 Astra」、推理强度「中」/)
+  assert.match(mail.body, /无法设置或确认/)
+  assert.equal(mail.body.split('\n').filter(line => !/^(Dot 请在提交|请在邮件中注明)/.test(line)).join('\n'), plain.body)
+  assert.doesNotMatch(plain.body, /推理强度|模型/)
+  const follow = db.begin('a', scope, { ...input, id: 'b'.repeat(32), chatId: first.turn.chat, effort: '高' })
+  const body = message(config, follow.turn, follow.chat).body
+  assert.ok(body.includes('仅继续原 Codex 对话 DSH-' + first.turn.chat))
+  assert.match(body, /推理强度「高」/)
+  assert.doesNotMatch(body, /Astra|模型「/)
+  assert.ok(body.includes('reply --turn ' + follow.turn.id))
+  const turns = db.view('a', first.turn.chat).turns
+  assert.deepEqual(turns.map(m => [m.model, m.effort, m.prompt]), [['GPT-6.3 Astra', '中', '测试'], ['', '高', '测试']])
+  assert.equal(db.view('b', first.turn.chat).turns.length, 0)
+})
+
+test('reject malformed choices before recording a task', t => {
+  const db = openStore(':memory:')
+  t.after(() => db.close())
+  for (const bad of [{ model: 'GPT\nnext' }, { model: 3 }, { model: 'a'.repeat(65) }, { effort: '未知' }, { effort: [] }]) {
+    assert.throws(() => db.begin('a', scope, { ...input, ...bad }), /模型名称|推理强度/)
+  }
+  assert.equal(db.view('a', '').chats.length, 0)
+  const { turn } = db.begin('a', scope, { ...input, model: 'gpt-example' })
+  assert.match(message(config, turn).body, /设置模型「gpt-example」，未指定/)
+})

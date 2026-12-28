@@ -32,6 +32,6 @@ export function readLetter(mail) {
     body: body || raw,
     original: body && body !== raw ? mail.body : '',
     notice: stopped ? summary.slice(0, 120) : '',
-    hint: missing ? '请从「远程工具 → 首次连接」复制安装脚本，追加到云环境。发布后新建任务。' : '',
+    hint: missing ? '请从「连接设置 → 远程工具 → 首次连接」复制安装脚本，追加到云环境。发布后新建任务。' : '',
   }
 }

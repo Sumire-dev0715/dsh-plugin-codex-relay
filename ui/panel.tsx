@@ -1,32 +1,15 @@
 import { Guide } from './guide'
-import { Launcher } from './dot'
 declare const RELAY_VERSION: string
 import * as React from 'react'
-export const inject = ['slots']
-export function apply(ctx: any) {
-  const name = 'sidebar.footer.action'
-  ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'codex-relay', order: 54 }, Launcher))
-  ctx.slots.inject('settings.section', () =>
-    ctx.slots.register(
-      {
-        name: 'settings.section',
-        id: 'insp-remote-tools',
-        order: 55,
-        label: () => '远程工具',
-      },
-      Panel,
-    ),
-  )
-}
 const css = `
-.insp-panel{font-size:14px;line-height:1.55;max-width:760px;margin:auto;padding:12px 18px 40px;color:inherit;--line:color-mix(in srgb,currentColor 14%,transparent);--fill:color-mix(in srgb,currentColor 4%,transparent)}
+.insp-panel{font-size:14px;line-height:1.55;max-width:760px;margin:auto;padding:0 0 24px;overflow-wrap:anywhere;color:inherit;--line:color-mix(in srgb,currentColor 14%,transparent);--fill:color-mix(in srgb,currentColor 4%,transparent)}
 .insp-panel *{box-sizing:border-box}
 .insp-panel header,.insp-panel .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .insp-panel header{justify-content:space-between}
 .insp-panel h2,.insp-panel h3{margin:0;font-weight:600}
 .insp-panel h2{font-size:20px}.insp-panel h3{font-size:15px}
 .insp-panel small{opacity:.75;font-size:12px;overflow-wrap:anywhere;display:block}
-.insp-panel section{border:1px solid var(--line);padding:16px;border-radius:14px;margin-top:14px;display:grid;gap:12px}
+.insp-panel section{grid-template-columns:minmax(0,1fr);border:1px solid var(--line);padding:16px;border-radius:14px;margin-top:14px;display:grid;gap:12px}
 .insp-panel input:not([type=checkbox]),.insp-panel select,.insp-panel textarea,.insp-panel button{color:inherit;font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--fill);width:100%;min-width:0}
 .insp-panel option{color:CanvasText;background:Canvas}
 .insp-panel .row>label:not(.tick){flex:1;min-width:125px}
@@ -149,10 +132,9 @@ function RunningCommand({ job, onStop, busy }: { job: ActiveCommand; onStop: () 
   )
 }
 
-function Panel({ renderFactorySlot }: any) {
+export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
   const [state, set] = React.useState<any>(null),
     [busy, lock] = React.useState(false)
-  const [picking, setPicking] = React.useState(false)
   const [adding, setAdding] = React.useState(false)
   const [addingSession, setAddingSession] = React.useState(false)
   const [modelLoading, setModelLoading] = React.useState(false)
@@ -265,6 +247,7 @@ function Panel({ renderFactorySlot }: any) {
     if (!adding && !addingSession) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault()
         setAdding(false)
         setAddingSession(false)
       }
@@ -388,7 +371,7 @@ function Panel({ renderFactorySlot }: any) {
     <div className="insp-panel">
       <style>{css}</style>
       <header>
-        <h2>远程工具</h2>
+        <h2>项目连接</h2>
         <span className={'flag ' + (state?.listening ? 'live' : '')}>
           {state?.listening ? '本机已监听' : a ? '等待监听' : '未授权'}
         </span>
@@ -522,7 +505,7 @@ function Panel({ renderFactorySlot }: any) {
         </details>
       </section>
       <section>
-        <h3>模型与会话</h3>
+        <h3>本机 Agent 与会话</h3>
         {tick('agent', '允许委派给本机 Agent')}
         <small>
           会消耗本机供应商额度。一次委派可能有多次模型请求。新会话使用所选权限，续接沿用原模型和权限。

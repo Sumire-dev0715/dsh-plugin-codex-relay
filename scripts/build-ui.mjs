@@ -6,7 +6,7 @@ import { setupScript, setupPrompt, health } from '../src/cloud.js'
 const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'))
 const digest = createHash('sha256').update(readFileSync('skills/dsh-remote-tools/client.py')).digest('hex')
 await build({
-  entryPoints: ['ui/panel.tsx'],
+  entryPoints: ['ui/index.tsx'],
   bundle: true,
   platform: 'browser',
   format: 'cjs',

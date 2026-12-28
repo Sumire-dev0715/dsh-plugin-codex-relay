@@ -7,7 +7,7 @@
 客户端固定到发布标签，下载后先验证 SHA-256。需要 Python 3 和 raw.githubusercontent.com 访问权限。
 
 ```bash
-# DSH Codex Relay v0.5.1
+# DSH Codex Relay v0.5.2
 (
   set -eu
   python3 -I - <<'PY_RELAY'
@@ -22,7 +22,7 @@ if dest.parent.is_symlink() or dest.is_symlink():
     raise SystemExit("Unsafe Relay client path")
 dest.parent.mkdir(mode=0o700, exist_ok=True)
 if not dest.exists() or sha256(dest.read_bytes()).hexdigest() != expected:
-    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.1/skills/dsh-remote-tools/client.py", timeout=30) as response:
+    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.2/skills/dsh-remote-tools/client.py", timeout=30) as response:
         data = response.read(131072)
     if sha256(data).hexdigest() != expected:
         raise SystemExit("Relay client checksum mismatch")
@@ -50,7 +50,7 @@ python3 -I /workspace/.dsh-codex-relay/client.py health
 
 将下面的安装片段追加到安装脚本末尾，如已有相同版本则跳过。需要访问 raw.githubusercontent.com。
 
-# DSH Codex Relay v0.5.1
+# DSH Codex Relay v0.5.2
 (
   set -eu
   python3 -I - <<'PY_RELAY'
@@ -65,7 +65,7 @@ if dest.parent.is_symlink() or dest.is_symlink():
     raise SystemExit("Unsafe Relay client path")
 dest.parent.mkdir(mode=0o700, exist_ok=True)
 if not dest.exists() or sha256(dest.read_bytes()).hexdigest() != expected:
-    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.1/skills/dsh-remote-tools/client.py", timeout=30) as response:
+    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.2/skills/dsh-remote-tools/client.py", timeout=30) as response:
         data = response.read(131072)
     if sha256(data).hexdigest() != expected:
         raise SystemExit("Relay client checksum mismatch")
