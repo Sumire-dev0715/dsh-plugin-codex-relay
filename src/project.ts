@@ -56,7 +56,7 @@ export function project(g: Grant, runner: Runner, commands: Commands, agent?: Co
       case 'health':
         fields()
         return {
-          version: '0.8.0',
+          version: '0.8.1',
           permission: g.permission ?? null,
           bash: !!g.permission,
           agent: !!g.agent,

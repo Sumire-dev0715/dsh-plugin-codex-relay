@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { message, settings } from '../dist/dot/core.js'
+import { initialChoices, message, settings } from '../dist/dot/core.js'
 import { openStore } from '../dist/dot/store.js'
 
 const config = settings({ sender: 'User@example.com', dot: 'test@dotmail.com', env: 'pod', repo: 'org/repo' })
@@ -35,7 +35,7 @@ test('new and continued conversations, idempotence, isolation and late mail', t 
   assert.equal(store.view('a', turn.chat).turns[0].answer, 'ok')
 })
 
-test('model requests are optional, belong to one turn and do not change routing', t => {
+test('model requests belong to one turn and do not change routing', t => {
   const db = openStore(':memory:')
   t.after(() => db.close())
   const first = db.begin('a', scope, { ...input, model: ' GPT-6.3 Astra ', effort: '中' })
@@ -51,22 +51,30 @@ test('model requests are optional, belong to one turn and do not change routing'
   const body = message(config, follow.turn, follow.chat).body
   assert.ok(body.includes('仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef'))
   assert.match(body, /推理强度「High」/)
-  assert.doesNotMatch(body, /Astra|模型「/)
+  assert.match(body, /模型「GPT-6.3 Astra」/)
   assert.ok(body.includes('reply --turn ' + follow.turn.id))
   const turns = db.view('a', first.turn.chat).turns
-  assert.deepEqual(turns.map(m => [m.model, m.effort, m.prompt]), [['GPT-6.3 Astra', 'Medium', '测试'], ['', 'High', '测试']])
+  assert.deepEqual(turns.map(m => [m.model, m.effort, m.prompt]), [['GPT-6.3 Astra', 'Medium', '测试'], ['GPT-6.3 Astra', 'High', '测试']])
   assert.equal(db.view('b', first.turn.chat).turns.length, 0)
 })
 
 test('reject malformed choices before recording a task', t => {
   const db = openStore(':memory:')
   t.after(() => db.close())
-  for (const bad of [{ model: 'GPT\nnext' }, { model: 3 }, { model: 'a'.repeat(65) }, { effort: '未知' }, { effort: [] }]) {
+  for (const bad of [{ model: 'gpt-example' }, { model: 'GPT\nnext' }, { model: 3 }, { model: 'a'.repeat(65) }, { effort: '未知' }, { effort: [] }]) {
     assert.throws(() => db.begin('a', scope, { ...input, ...bad }), /模型名称|推理强度/)
   }
   assert.equal(db.view('a', '').chats.length, 0)
-  const { turn } = db.begin('a', scope, { ...input, model: 'gpt-example' })
-  assert.match(message(config, turn).body, /设置模型「gpt-example」，未指定/)
+  const { turn } = db.begin('a', scope, input)
+  assert.match(message(config, turn).body, /设置模型「GPT-6.3 Astra」、推理强度「Low」/)
+})
+
+test('new and legacy chat choices always have a listed model and a valid effort', () => {
+  const base = { model: 'GPT-6.3 Astra', effort: 'Low', tier: '' }
+  assert.deepEqual(initialChoices(), base)
+  assert.deepEqual(initialChoices({ model: 'legacy', effort: '' }), base)
+  assert.deepEqual(initialChoices({ model: 'GPT-6.2 Sol', effort: 'Persistent' }), { ...base, model: 'GPT-6.2 Sol' })
+  assert.deepEqual(initialChoices({ model: '', effort: '高', tier: 'Fast' }), { ...base, effort: 'High', tier: 'Fast' })
 })
 
 test('all seven reasoning levels and the Astra-only restriction', t => {
@@ -76,7 +84,7 @@ test('all seven reasoning levels and the Astra-only restriction', t => {
     const { turn } = store.begin('a', scope, { ...input, id: String(i).repeat(32), model: 'GPT-6.3 Astra', effort })
     assert.ok(message(config, turn).body.includes('推理强度「' + effort + '」'))
   }
-  for (const model of ['', 'different']) {
+  for (const model of ['', 'GPT-6.2 Astra', 'GPT-6.2 Sol']) {
     assert.throws(() => store.begin('a', scope, { ...input, model, effort: 'Persistent' }), /Astra/)
   }
 })

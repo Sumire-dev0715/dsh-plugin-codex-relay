@@ -59,7 +59,8 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   assert.equal(turns[0].answer, '完成')
   assert.equal(turns[0].model, 'GPT-6.3 Astra')
   assert.equal(turns[0].effort, 'Medium')
-  assert.equal(turns[1].model, null)
+  assert.equal(turns[1].model, 'GPT-6.3 Astra')
+  assert.equal(turns[1].effort, 'Low')
   assert.equal(turns[1].status, 'unknown')
 })
 

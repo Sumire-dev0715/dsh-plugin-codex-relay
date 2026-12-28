@@ -1,11 +1,13 @@
+import { useMailSync } from './mail-sync'
 import * as React from 'react'
 import { Composer, packFiles, SentFiles } from './composer'
 import { requested } from './model-picker'
-import { normalizeEffort } from '../src/dot/core.js'
+import { initialChoices } from '../src/dot/core.js'
 import { readLetter } from './letter'
 import { RemotePanel } from './panel'
 import { Direct } from './direct'
-import { Icon, Navigation } from './navigation'
+import { Icon } from './icon'
+import { Navigation } from './navigation'
 import { css } from './dot-style'
 
 async function api(op, args = {}) {
@@ -108,16 +110,18 @@ function Turn({ turn, mails }) {
   </>
 }
 
-function Conversation({ state, selected, run, busy, drafts }) {
+function Conversation({ state, selected, run, busy, drafts, remember }) {
   const chat = state.chats.find(c => c.id === selected)
   const last = state.turns.at(-1)
+  const saved = state.choices || last
   const [draft, setDraft] = React.useState(() => drafts.get(selected) || {
-    text: '', tier: last?.tier || '', model: last?.model || '', effort: normalizeEffort(last?.effort) || '',
+    text: '', ...initialChoices(saved),
   })
   function edit(update) {
     const next = { ...draft, ...update, id: crypto.randomUUID().replaceAll('-', '') }
     setDraft(next)
     drafts.set(selected, next)
+    if (chat && ('model' in update || 'effort' in update || 'tier' in update)) remember(chat.id, next)
   }
   const history = React.useRef(null)
   const letters = new Map()
@@ -176,8 +180,17 @@ function Dialog({ close, renderFactorySlot }) {
   const [state, update] = React.useState(null)
   const [busy, setBusy] = React.useState(false)
   const [warning, warn] = React.useState('')
-  const [mailError, mailWarn] = React.useState('')
+  const [viewError, showViewError] = React.useState('')
+  const preferences = React.useRef(Promise.resolve())
   const [epoch, refresh] = React.useState(0)
+  const mail = useMailSync(state, api, refresh)
+  // Serialize slider changes so a slow response cannot roll back the latest choice.
+  function remember(chatId, { model, effort, tier }) {
+    const config = state.config
+    preferences.current = preferences.current
+      .then(() => api('remember', { config, chatId, model, effort, tier }))
+      .catch(err => warn('聊天设置未保存。' + err.message))
+  }
   // DSH renders its directory picker into document.body, outside the native dialog.
   React.useLayoutEffect(() => {
     if (picking) return
@@ -191,30 +204,19 @@ function Dialog({ close, renderFactorySlot }) {
       try {
         const data = await api('view', { selected })
         if (!gone) {
+          showViewError('')
           if (!data.enabled) select('setup')
+          else if (selected && !['setup','dot','inbox'].includes(selected) && !data.chats.some(c => c.id === selected)) select('')
           update({ ...data, selected })
         }
       } catch (err) {
-        if (!gone) warn(err.message)
+        if (!gone) showViewError('本机状态刷新失败，正在重试。' + err.message)
       }
       if (!gone) timer = setTimeout(poll, 3000)
     }
     poll()
     return () => { gone = true; clearTimeout(timer) }
   }, [selected, epoch])
-  async function sync() {
-    try {
-      await api('sync')
-      mailWarn('')
-      refresh(n => n + 1)
-    } catch (err) { mailWarn(err.message) }
-  }
-  React.useEffect(() => {
-    if (!state?.connected) return
-    sync()
-    const timer = setInterval(sync, 60000)
-    return () => clearInterval(timer)
-  }, [state?.connected, state?.config?.dot, state?.config?.env])
   async function run(op, args = {}) {
     if (busy) return
     setBusy(true)
@@ -222,6 +224,7 @@ function Dialog({ close, renderFactorySlot }) {
     const tab = op === 'login' && window.open('about:blank', '_blank')
     try {
       if (op === 'login' && !tab) throw Error('请允许本机网页打开登录窗口')
+      if (op === 'send' || op === 'deleteChat' || op === 'save' || op === 'toggle') await preferences.current
       const result = await api(op, args)
       if (result.url) {
         tab.opener = null
@@ -229,9 +232,10 @@ function Dialog({ close, renderFactorySlot }) {
       }
       if (result.warning) warn(result.warning)
       if (result.selected) select(result.selected)
-      if (['save', 'disconnect', 'toggle', 'login'].includes(op)) {
-        if (op === 'toggle' || op === 'save') drafts.current.clear()
-        mailWarn('')
+      if (op === 'toggle' || op === 'save') drafts.current.clear()
+      if (op === 'deleteChat') {
+        drafts.current.delete(args.chatId)
+        if (selected === args.chatId) choose('')
       }
       if (op === 'toggle') select('setup')
       refresh(n => n + 1)
@@ -248,7 +252,11 @@ function Dialog({ close, renderFactorySlot }) {
   }
   const title = { '': '新聊天', dot: 'Dot', inbox: 'Dot 收件箱', setup: '连接设置' }[selected]
     || state?.chats?.find(c => c.id === selected)?.title
-  const problem = warning || state?.error || mailError
+  const problem = warning || state?.error || viewError
+  const mailIssue = state?.connected && mail.error
+  const mailHint = mailIssue ? mail.error + '。将自动重试，点击可立即检查来信。' : '检查来信'
+  const connection = mailIssue ? (/重新连接|授权已失效/.test(mail.error) ? '请重连 Gmail' : '收信延迟')
+    : state?.connected ? 'Gmail 已连接' : state?.waiting ? '等待 Google 授权' : state?.identity ? '请确认账号' : 'Gmail 未连接'
   return <dialog ref={dialog} className="dotbox" onCancel={event => {
     if (menu) { event.preventDefault(); showMenu(false) }
     else close()
@@ -258,12 +266,15 @@ function Dialog({ close, renderFactorySlot }) {
       <button className="menu" aria-label="聊天菜单" aria-expanded={menu} onClick={() => showMenu(!menu)}><Icon name="menu"/></button>
       <strong className="brand">Codex Relay</strong>
       <strong className="page-title">{title}</strong>
-      <small className="mail-status">{state?.enabled && (state.connected ? 'Gmail 已连接' : state.waiting ? '等待 Google 授权' : state.identity ? '请确认账号' : 'Gmail 未连接')}</small>
-      {state?.connected && <button onClick={sync} aria-label="检查来信" title="检查来信"><Icon name="refresh"/></button>}
+      {state?.enabled && <small className="mail-status" data-issue={!!mailIssue} title={mailIssue ? mailHint : undefined}>{connection}</small>}
+      {state?.connected && <button onClick={mail.check} className="check-mail" aria-busy={mail.pending}
+        data-issue={!!mailIssue} aria-label="检查来信" title={mailHint}><Icon name="refresh"/></button>}
       <button onClick={close} aria-label="关闭" title="关闭"><Icon name="close"/></button>
     </header>
-    {problem && <div className="warning" role="alert">{problem}</div>}
-    {!state && warning && <div className="history">
+    {problem && <div className="warning" role="alert">{problem}
+      {warning && <button aria-label="关闭提示" onClick={() => warn('')}><Icon name="close" size={15}/></button>}
+    </div>}
+    {!state && viewError && <div className="history">
       <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
     </div>}
     {state && <section className={menu ? 'menu-open' : ''}>
@@ -273,10 +284,11 @@ function Dialog({ close, renderFactorySlot }) {
         : selected === 'setup' ? <Connections {...{ state, run, busy, renderFactorySlot, picking, setPicking }} />
         : selected === 'dot' ? <Direct {...{ state, run, busy }} drafts={drafts.current} />
         : selected === 'inbox' ? <div className="history inbox">
+          {mailIssue && <p className="notice" role="status">来信同步失败。{mail.error}。将自动重试。</p>}
           <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() : '尚未同步'}</small>
           {state.mails.length ? state.mails.map(m => <Letter key={m.id} mail={readLetter(m)} inbox />)
             : <p>暂无 Dot 来信</p>}
-        </div> : <Conversation key={selected} {...{ state, selected, run, busy }} drafts={drafts.current} />}
+        </div> : <Conversation key={selected} {...{ state, selected, run, busy, remember }} drafts={drafts.current} />}
     </section>}
   </dialog>
 }

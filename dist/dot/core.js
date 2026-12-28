@@ -12,20 +12,30 @@ export function settings(input) {
     ensure(typeof env === 'string' && /^[\p{L}\p{N} ._-]{1,80}$/u.test(env), '请检查云环境名');
     return { sender: sender.toLowerCase(), dot: dot.toLowerCase(), env };
 }
+export const models = [
+    'GPT-6.3 Astra', 'GPT-6.2 Astra', 'GPT-6.2 Sol', 'GPT-6.1 Terra', 'GPT-6.1 Sol',
+    'GPT-6 Astra', 'GPT-6 Sol', 'GPT-6 Luna', 'GPT-5.6 Luna',
+];
 export const efforts = ['Low', 'Medium', 'High', 'XHigh', 'Max', 'Ultra', 'Persistent'];
 export function normalizeEffort(value) {
     const index = ['低', '中', '高', '超高'].indexOf(value);
     return index < 0 ? value : efforts[index];
 }
-export const isAstra = model => /^(?:gpt[- ]?)?6\.3[ -]+astra$/i.test(model.trim());
+export const isAstra = model => model === 'GPT-6.3 Astra';
+// Older chats may only have a partial choice or a retired custom model.
+export function initialChoices(saved) {
+    const model = models.includes(saved?.model) ? saved.model : models[0];
+    const level = normalizeEffort(saved?.effort);
+    const valid = efforts.includes(level) && (level !== 'Persistent' || isAstra(model));
+    return { model, effort: valid ? level : 'Low', tier: saved?.tier || '' };
+}
 export function preferences({ model = '', effort = '', tier = '' }) {
-    ensure(typeof model === 'string' && model.length <= 64 && /^[A-Za-z0-9 ._+()-]*$/.test(model)
-        && (!model.trim() || /^[A-Za-z0-9]/.test(model.trim())), '请填写模型名称，例如 GPT-6.3 Astra');
+    ensure(typeof model === 'string' && (!model.trim() || models.includes(model.trim())), '请选择列表中的模型名称');
     ensure(['', 'Fast', 'Standard'].includes(tier), '请检查服务档位');
     const level = normalizeEffort(effort);
     ensure(level === '' || efforts.includes(level), '请检查推理强度');
-    ensure(level !== 'Persistent' || isAstra(model), 'Persistent 需指定 GPT-6.3 Astra');
-    return { model: model.trim(), effort: level, tier };
+    ensure(level !== 'Persistent' || isAstra(model.trim()), 'Persistent 需指定 GPT-6.3 Astra');
+    return initialChoices({ model: model.trim(), effort: level, tier });
 }
 function preferenceLines({ model, effort, tier }) {
     const choices = [model && '模型「' + model + '」', effort && '推理强度「' + effort + '」', tier && 'service_tier=' + tier].filter(Boolean);

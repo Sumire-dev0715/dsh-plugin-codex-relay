@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Icon } from './navigation'
+import { Icon } from './icon'
 import { ModelPicker } from './model-picker'
 
 const image = file => ['image/png','image/jpeg','image/gif','image/webp'].includes(file.type)
@@ -35,6 +35,14 @@ export function Composer({ draft, edit, busy, blocked, waiting, submit, action, 
   const [error, warn] = React.useState('')
   const [dragging, drag] = React.useState(false)
   const { files = [], emailImages = false } = draft
+  const disabled = !!blocked || !!waiting || busy || (!draft.text.trim() && !files.length)
+  function keyDown(event) {
+    if (event.key !== 'Enter') return
+    event.stopPropagation()
+    if (event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    if (!disabled && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) submit()
+  }
   const mailTip = '使用邮件发送图片：' + (emailImages ? '开' : '关')
   React.useLayoutEffect(() => {
     const el = area.current
@@ -78,7 +86,7 @@ export function Composer({ draft, edit, busy, blocked, waiting, submit, action, 
           </div>
         })}
       </div>}
-      <textarea rows={1} ref={area} aria-label={direct ? '给 Dot 发邮件' : '输入任务'} value={draft.text}
+      <textarea rows={1} onKeyDown={keyDown} title="Enter 发送，Shift+Enter 换行" ref={area} aria-label={direct ? '给 Dot 发邮件' : '输入任务'} value={draft.text}
         placeholder={direct ? '给 Dot 发邮件' : '给 Codex 发送消息'} disabled={busy} maxLength={16000}
         onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); add(e.clipboardData.files) } }}
         onChange={e => edit({ text: e.target.value })}/>
@@ -93,7 +101,7 @@ export function Composer({ draft, edit, busy, blocked, waiting, submit, action, 
           </button>
           <ModelPicker {...{ draft, edit, busy }}/>
         </>}
-        <button disabled={!!blocked || !!waiting || busy || (!draft.text.trim() && !files.length)} className="submit"
+        <button disabled={disabled} className="submit"
           onClick={submit} aria-label={action} title={action}><Icon name="arrow"/></button>
       </div>
     </footer>

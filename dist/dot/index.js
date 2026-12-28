@@ -52,9 +52,16 @@ export function bridge(dir, current, gmail) {
                 config, scope, ...gmail.status(),
                 connected: !!config && config.sender === gmail.status().identity, ...db.view(key, data.selected || ''),
             };
-        if (['move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
+        if (['remember', 'renameChat', 'deleteChat', 'move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
             ensure(config && JSON.stringify(settings(data.config || {})) === key, '设置已变化，请重新选择聊天');
-            db.organize(key, data);
+            if (data.op === 'deleteChat') {
+                ensure(!sending, '请等待本次发送完成');
+                ensure(data.confirm === true, '请确认删除本机聊天');
+                for (const id of db.deleteChat(key, data.chatId))
+                    transfers.release(id);
+            }
+            else
+                db.organize(key, data);
             return {};
         }
         if (data.op === 'sync') {

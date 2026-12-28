@@ -1,7 +1,7 @@
 import { Composer, SentFiles } from './composer'
 import * as React from 'react'
 import { readLetter } from './letter'
-import { Icon } from './navigation'
+import { Icon } from './icon'
 
 function Message({ mail }) {
   const letter = mail.outgoing ? mail : readLetter(mail)

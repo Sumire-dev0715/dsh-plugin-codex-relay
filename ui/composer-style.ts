@@ -32,8 +32,7 @@ export const composerCss = `
 }
 .dotbox .model-popup{position:absolute;right:46px;bottom:55px;z-index:2;width:min(302px,100%);max-height:min(50vh,410px);overflow:auto;
   background:light-dark(#fff,#303030);border:1px solid var(--line);border-radius:22px;box-shadow:0 10px 36px #0003;padding:12px}
-.dotbox .model-popup:has(.fast){overflow:visible}\n.dotbox .model-popup .fast,.dotbox .model-popup .reset-level{position:absolute;top:9px;left:10px;width:32px;height:32px;padding:4px}
-.dotbox .model-popup .reset-level{left:auto;right:10px;font-size:19px;opacity:.62}
+.dotbox .model-popup:has(.fast){overflow:visible}\n.dotbox .model-popup .fast{position:absolute;top:9px;left:10px;width:32px;height:32px;padding:4px}
 .dotbox .level{display:block;text-align:center;font-size:19px;color:light-dark(#185abc,#a2caff);line-height:1.45}
 .dotbox .choose-model{font-size:15px;gap:3px;opacity:.85;max-width:100%;margin:0 auto 12px;padding:1px 8px}
 .dotbox .range{position:relative;background:var(--fill);height:32px;border-radius:24px;box-shadow:inset 0 0 0 1px var(--line)}
@@ -45,8 +44,6 @@ export const composerCss = `
 .dotbox .range input::-moz-range-thumb{height:32px;width:32px;border-radius:50%;background:white;box-shadow:0 1px 5px #0003;border:none}
 .dotbox .model-list{display:grid;margin:-6px;gap:1px;grid-template-columns:minmax(0,1fr)}
 .dotbox .model-list button{justify-content:space-between;font-size:15px;border-radius:14px;min-height:39px;padding:7px 12px}
-.dotbox .model-popup form{display:flex;gap:4px}
-.dotbox .model-popup form button{flex:none}
 .dotbox .attachments{display:flex;gap:9px;overflow-x:auto;padding:4px 4px 8px}
 .dotbox .attachment{position:relative;display:flex;align-items:center;gap:6px;flex:none;height:90px;border-radius:13px;overflow:hidden;background:var(--fill);border:1px solid var(--line)}
 .dotbox .attachment img{width:92px;height:100%;object-fit:cover}

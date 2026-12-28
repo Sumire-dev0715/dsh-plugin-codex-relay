@@ -6,9 +6,16 @@ import { ensure, Notice } from './core.js';
 const nonce = () => randomBytes(32).toString('base64url');
 const scope = ['gmail.readonly', 'gmail.send'].map(s => 'https://www.googleapis.com/auth/' + s).join(' ');
 async function request(url, options, signal) {
-    const response = await fetch(url, {
-        ...options, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-    });
+    let response;
+    try {
+        response = await fetch(url, {
+            ...options, redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        });
+    }
+    catch (err) {
+        throw new Notice(err.name === 'TimeoutError' ? '连接 Google 超时' : '暂时无法连接 Google');
+    }
+    ensure(response.status !== 401, 'Google 授权已失效，请重新连接 Gmail');
     ensure(response.ok, 'Google 请求失败（HTTP ' + response.status + '），请检查 Gmail API、权限和网络');
     return response.json();
 }

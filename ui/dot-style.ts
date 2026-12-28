@@ -34,7 +34,27 @@ export const css = `
       .dotbox .organizer>div{display:flex;gap:4px;justify-content:flex-end}
       .dotbox .organizer button{width:auto;min-height:32px;padding:5px 9px}
       .dotbox .organizer .remove{color:light-dark(#b82722,#ff998d);margin-right:auto}
-      .dotbox .organizer option{background:Canvas;color:CanvasText}
+      .dotbox .chat-actions{display:contents}
+      .dotbox .chat-popup{position:fixed;z-index:6;width:min(198px,86vw);max-height:70vh;overflow-y:auto;
+        background:light-dark(#fff,#303030);border:1px solid var(--line);border-radius:17px;padding:6px;
+        box-shadow:0 5px 26px #0002,0 2px 6px #0001}
+      .dotbox .chat-popup button{display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;
+        border:0;border-radius:11px;text-align:left;min-height:38px}
+      .dotbox .chat-popup button:focus-visible{outline:2px solid #5988ed;outline-offset:-2px}
+      .dotbox .chat-popup button:hover,.dotbox .chat-popup button[aria-expanded=true]{background:var(--fill)}
+      .dotbox .chat-popup button.danger{color:light-dark(#ba2424,#ff8989)}
+      .dotbox .chat-popup button.danger:hover{background:#e449491a}
+      .dotbox .chat-popup hr{border:none;border-top:1px solid var(--line);margin:5px 9px}
+      .dotbox .chat-popup .aside{margin-left:auto;display:flex}
+      .dotbox .chat-popup svg{flex:none}
+      .dotbox .folder-targets{max-height:min(340px,70vh);width:min(210px,86vw)}
+      .dotbox .folder-targets button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .dotbox .chat-confirm{width:min(290px,86vw);padding:16px}
+      .dotbox .chat-confirm p{font-size:13px;opacity:.8;margin:10px 0;overflow-wrap:anywhere}
+      .dotbox .chat-confirm input{margin-top:10px}
+      .dotbox .chat-confirm>div{display:flex;justify-content:flex-end;gap:5px;margin-top:12px}
+      .dotbox .chat-confirm button{width:auto}
+      .dotbox .chat-confirm button.danger{background:#df46461a}
       .dotbox .recents{overflow:auto;flex:1;min-height:55px}
       .dotbox .settings-link{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
       .dotbox>header .menu,.dotbox .scrim{display:none}
@@ -52,7 +72,12 @@ export const css = `
       .dotbox button:disabled{opacity:.48;cursor:default}
       .dotbox main>footer{border-top:1px solid var(--line)}
       .dotbox details{width:100%}
-      .dotbox .warning{background:#d977061f;padding:8px 14px}
+      .dotbox .warning{display:flex;align-items:center;justify-content:space-between;background:#d977061f;padding:8px 14px}
+      .dotbox .warning button{border:none;padding:4px;display:flex}
+      .dotbox [data-issue=true]{color:light-dark(#995100,#ffc372);opacity:1}
+      .dotbox .check-mail[aria-busy=true] svg{animation:relay-refresh 1.4s linear infinite}
+      @keyframes relay-refresh{to{transform:rotate(360deg)}}
+      @media(prefers-reduced-motion:reduce){.dotbox .check-mail[aria-busy=true] svg{animation:none}}
       .dotbox .chat{padding:0 18px 18px}
       .dotbox .chat .history{padding:22px 10px}
       .dotbox .chat .history:has(.welcome){display:grid;place-items:center}

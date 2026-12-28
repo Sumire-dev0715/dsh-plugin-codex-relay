@@ -15,6 +15,8 @@ export function openStore(path, dir) {
     CREATE TABLE IF NOT EXISTS bootstrap(config TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS chats(
       id TEXT PRIMARY KEY, account TEXT, project TEXT, title TEXT, target TEXT, created INTEGER);
+    CREATE TABLE IF NOT EXISTS chat_settings(
+      chat TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE, alias TEXT, model TEXT, effort TEXT, tier TEXT);
     CREATE TABLE IF NOT EXISTS turns(
       id TEXT PRIMARY KEY, chat TEXT REFERENCES chats(id), grant TEXT, prompt TEXT,
       status TEXT, thread TEXT, answer TEXT, created INTEGER);
@@ -44,6 +46,14 @@ export function openStore(path, dir) {
     const query = sql => db.prepare(sql);
     const chatById = id => query('SELECT * FROM chats WHERE id = ?').get(id);
     const turnById = id => query('SELECT * FROM turns WHERE id = ?').get(id);
+    function owned(account, id) {
+        ensure(typeof id === 'string' && chatById(id)?.account === account, '找不到聊天');
+    }
+    function remember(id, { model, effort, tier }) {
+        query(`INSERT INTO chat_settings(chat,model,effort,tier) VALUES(?,?,?,?)
+      ON CONFLICT(chat) DO UPDATE SET model=excluded.model,effort=excluded.effort,tier=excluded.tier`)
+            .run(id, model, effort, tier);
+    }
     function record(id, files, tier = '') {
         if (tier || files.length)
             query('INSERT INTO message_options VALUES(?,?,?)').run(id, tier, JSON.stringify(files));
@@ -60,11 +70,40 @@ export function openStore(path, dir) {
     }
     return {
         organize(account, data) {
-            ensure(data.op !== 'bind', '仅支持由 Dot 新建的对话');
-            if (data.op === 'move') {
-                ensure(typeof data.chatId === 'string' && chatById(data.chatId)?.account === account, '找不到聊天');
+            const { op, chatId, name } = data;
+            ensure(op !== 'bind', '仅支持由 Dot 新建的对话');
+            if (['move', 'renameChat', 'remember'].includes(op))
+                owned(account, chatId);
+            if (op === 'remember')
+                return remember(chatId, preferences(data));
+            if (op === 'renameChat') {
+                ensure(typeof name === 'string' && name.trim() && name.length <= 80 && !/[\x00-\x1f]/.test(name), '请输入 1 到 80 个字符的聊天名称');
+                query('INSERT INTO chat_settings(chat,alias) VALUES(?,?) ON CONFLICT(chat) DO UPDATE SET alias=excluded.alias')
+                    .run(chatId, name.trim());
+                return;
             }
             library.change(account, data);
+        },
+        deleteChat(account, chatId) {
+            owned(account, chatId);
+            db.exec('BEGIN IMMEDIATE');
+            try {
+                const ids = query('SELECT id FROM turns WHERE chat=?').all(chatId).map(row => row.id);
+                // Retain inbox messages and Gmail sync deduplication, not their links to deleted turns.
+                query('UPDATE mails SET turn=NULL WHERE account=? AND turn IN (SELECT id FROM turns WHERE chat=?)').run(account, chatId);
+                query('DELETE FROM turn_preferences WHERE turn IN (SELECT id FROM turns WHERE chat=?)').run(chatId);
+                query('DELETE FROM message_options WHERE id IN (SELECT id FROM turns WHERE chat=?)').run(chatId);
+                query('DELETE FROM turns WHERE chat=?').run(chatId);
+                query('DELETE FROM chat_folders WHERE chat=?').run(chatId);
+                query('DELETE FROM bindings WHERE chat=?').run(chatId);
+                query('DELETE FROM chats WHERE id=? AND account=?').run(chatId, account);
+                db.exec('COMMIT');
+                return ids;
+            }
+            catch (err) {
+                db.exec('ROLLBACK');
+                throw err;
+            }
         },
         beginDirect(account, { id, prompt, files = [] }) {
             validate(id, prompt);
@@ -106,6 +145,7 @@ export function openStore(path, dir) {
                 }
                 query('INSERT INTO turns(id,chat,grant,prompt,status,created) VALUES(?,?,?,?,?,?)')
                     .run(id, turn.chat, scope.id, prompt, 'unknown', now);
+                remember(turn.chat, turn);
                 record(id, turn.files, tier);
                 if (model || effort)
                     query('INSERT INTO turn_preferences(turn,model,effort) VALUES(?,?,?)')
@@ -156,9 +196,9 @@ export function openStore(path, dir) {
         },
         view(account, selected) {
             const folders = library.list(account);
-            const chats = query(`SELECT c.id,c.project,c.title,c.created,b.task,b.review,coalesce(f.folder,'default') AS folder
+            const chats = query(`SELECT c.id,c.project,coalesce(s.alias,c.title) AS title,c.created,b.task,b.review,coalesce(f.folder,'default') AS folder
         FROM chats c JOIN bindings b ON b.chat=c.id LEFT JOIN chat_folders f ON f.chat=c.id
-        WHERE c.account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=c.id) DESC,c.rowid DESC`).all(account);
+        LEFT JOIN chat_settings s ON s.chat=c.id WHERE c.account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=c.id) DESC,c.rowid DESC`).all(account);
             if (selected === 'dot') {
                 const direct = query(`SELECT d.id, d.prompt AS body, d.created, d.thread, 1 AS outgoing, o.files
           FROM direct_messages d LEFT JOIN message_options o ON o.id=d.id WHERE d.account=?
@@ -168,12 +208,13 @@ export function openStore(path, dir) {
                 return { folders, chats, direct: unpack(direct), synced: this.since(account) };
             }
             const active = chats.find(c => c.id === selected);
+            const choices = active && query('SELECT model,effort,tier FROM chat_settings WHERE chat=? AND model IS NOT NULL').get(active.id);
             const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort,o.tier,o.files ' +
                 'FROM turns t LEFT JOIN turn_preferences p ON p.turn=t.id LEFT JOIN message_options o ON o.id=t.id WHERE t.chat=? ORDER BY t.created,t.rowid').all(active.id) : [];
             const mails = selected === 'inbox'
                 ? query('SELECT * FROM mails WHERE account=? ORDER BY created DESC LIMIT 100').all(account)
                 : query('SELECT m.* FROM mails m JOIN turns t ON m.turn=t.id WHERE m.account=? AND t.chat=? ORDER BY m.created').all(account, active?.id || '');
-            return { folders, chats, turns: unpack(turns), mails, synced: this.since(account) };
+            return { folders, chats, choices, turns: unpack(turns), mails, synced: this.since(account) };
         },
     };
 }
