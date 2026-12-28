@@ -5,16 +5,16 @@
 ## 开始使用
 
 1. 在运行 DSH Web 的 WSL 里安装，重启 DSH。首次安装和升级后远程授权都处于关闭状态。
-2. 打开 **Dot 对话 → 连接设置 → 远程工具 → 首次连接**，配置 Tailscale 和 Codex 云环境。无需修改启动技能。
+2. 打开 **Dot 对话 → 连接设置 → 远程工具 → 首次连接**，配置 Tailscale、地址和 HTTP 密钥。无需修改云环境脚本或启动技能。
 3. 选择项目、权限和时长，开启授权。在新云任务里检查连接。
 
 [安装指南](INSTALL.md) · [更新与回退](UPDATE.md) · [授权和命令日志](docs/WEB.md) · [安全说明](docs/SECURITY.md)
 
 ## 从 DSH 发起任务（可选）
 
-在 **连接设置 → Gmail 与 Dot** 启用 Dot，连接 Gmail，确认 Google 账号、Dot 邮箱和云环境。首条消息新建任务，追问沿用同一对话。来信无法关联时仍可在收件箱查看。
+在 **连接设置 → Gmail 与 Dot** 启用 Dot，连接 Gmail，确认 Google 账号、Dot 邮箱和云环境。选 **新聊天** 创建 Codex 任务，或选 **Dot** 直接发邮件。未关联的来信仍可在收件箱查看。
 
-[配置 Gmail](docs/DOT.md) · [云端安装脚本和 Dot 提示词（自动配置待验证）](docs/CLOUD.md)
+[配置 Gmail](docs/DOT.md) · [云端如何获取客户端](docs/CLOUD.md)
 
 ## 日常操作
 

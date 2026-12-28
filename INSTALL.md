@@ -15,7 +15,7 @@ cd dsh-plugin-codex-relay
 bash scripts/install.sh
 ```
 
-脚本使用 Git 提交里的预编译文件。安装后手动重启 DSH Web，打开 **Dot 对话 → 连接设置 → 远程工具 → 首次连接**。如果已配置 Serve 和密钥，保留现有配置，直接更新云端安装片段。
+脚本使用 Git 提交里的预编译文件。安装后手动重启 DSH Web，打开 **Dot 对话 → 连接设置 → 远程工具 → 首次连接**。如果已配置 Serve 和密钥，保留现有配置。
 
 ## 2. 通过 Tailscale 连接本机
 
@@ -45,7 +45,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:18765
 
 ## 3. 配置 Codex 云环境
 
-将[安装片段](docs/CLOUD.md)追加到原安装脚本末尾。保留启动技能和现有仓库。下载客户端无需 Fork。自定义云环境能否完全不关联仓库仍待验证。
+无需改动云环境脚本。新聊天会请求使用公开仓库 [dsh-plugin-codex-relay](https://github.com/Sumire-dev0715/dsh-plugin-codex-relay)。如果环境限制仓库选择，请先允许访问该仓库。
 
 | 名称 | 类型 | 配置方法 |
 | --- | --- | --- |
@@ -56,12 +56,8 @@ tailscale serve --bg --https=443 http://127.0.0.1:18765
 
 ## 4. 验证
 
-保存并发布环境配置。在该环境新开任务执行下方命令。核对版本和授权有效期，测试结束后在本机执行 `node dist/ctl.js off`。
+保存并发布环境配置。在该环境新建 Codex 任务，发送[检查要求](docs/CLOUD.md)。使用 Dot 时可直接点 **新聊天 → 填入连接测试**。核对版本和有效期，测试后在本机执行 `node dist/ctl.js off`。
 
-```bash
-python3 -I /workspace/.dsh-codex-relay/client.py health
-```
-
-- 找不到客户端时，检查安装日志、版本和下载域名。
+- 若无法获取客户端，检查公库访问权限、发布标签和 raw.githubusercontent.com。
 - 401 检查密钥及主机范围，403 检查授权，502 检查 WSL、授权时间和 Serve。
 - 只用远程工具时到此即可。需要从 DSH 发起任务再[启用 Dot](docs/DOT.md)。

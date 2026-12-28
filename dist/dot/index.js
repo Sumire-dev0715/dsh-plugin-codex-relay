@@ -42,7 +42,7 @@ export function bridge(dir, current, gmail) {
     let syncing, sending = false;
     const account = () => JSON.stringify(config || {});
     async function control(data) {
-        const scope = current();
+        const scope = data.op === 'direct' ? null : current();
         const key = account();
         if (data.op === 'view')
             return {
@@ -55,16 +55,22 @@ export function bridge(dir, current, gmail) {
             await syncing;
             return {};
         }
-        if (data.op === 'send') {
+        if (data.op === 'send' || data.op === 'direct') {
+            const direct = data.op === 'direct';
             const api = gmail.api(config?.sender);
             ensure(!sending, '上一封邮件正在发送');
             ensure(JSON.stringify(settings(data.config || {})) === key, '设置已变化，请核对收件人');
-            ensure(scope && scope.id === data.grant, '授权已变化，请核对当前项目');
-            const { turn, chat } = db.begin(key, scope, data);
-            const request = message(config, turn, chat);
+            if (!direct)
+                ensure(scope && scope.id === data.grant, '授权已变化，请核对当前项目');
+            const { turn, chat } = direct ? db.beginDirect(key, data) : db.begin(key, scope, data);
+            const request = direct ? { subject: '[Dot] ' + turn.id, body: turn.prompt } : message(config, turn, chat);
             sending = true;
             try {
-                db.sent(turn.id, await send(api, config, request));
+                const thread = await send(api, config, request);
+                if (direct)
+                    db.sentDirect(turn.id, thread);
+                else
+                    db.sent(turn.id, thread);
                 return { selected: turn.chat };
             }
             catch {

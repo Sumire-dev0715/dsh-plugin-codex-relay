@@ -6,7 +6,7 @@
 
 - 密钥和 Serve 路由继续使用。重启 DSH 后按需重新授权。
 - Dot 首次打开时从 `history.sqlite` 或 `conversations.sqlite` 导入本机记录。旧文件保留，新数据写入 `relay.sqlite`。回退旧版不会看到合并版新增的消息。
-- 重新连接 Gmail。更新云环境的[安装片段](docs/CLOUD.md)，并在新任务中验证。旧任务可能没有新版客户端。
+- 重新连接 Gmail。在新任务中[验证连接](docs/CLOUD.md)。
 
 ## 从 Relay 更新
 
@@ -21,7 +21,7 @@ git merge --ff-only origin/main
 bash scripts/install.sh
 ```
 
-重启 DSH，检查云端安装片段是否需要同步升级。更新环境时替换旧版 Relay 片段，保留其他安装步骤。
+重启 DSH，重新授权项目并按需连接 Gmail。0.6 起由 Codex 按任务获取客户端，已有云环境无需再追加或更新 Relay 安装片段。
 
 ## 回退或卸载
 

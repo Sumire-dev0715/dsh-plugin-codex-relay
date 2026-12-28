@@ -19,6 +19,9 @@ export function openStore(path, dir) {
     CREATE INDEX IF NOT EXISTS turns_by_chat ON turns(chat,created);
     CREATE TABLE IF NOT EXISTS turn_preferences(
       turn TEXT PRIMARY KEY REFERENCES turns(id), model TEXT NOT NULL, effort TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS direct_messages(
+      id TEXT PRIMARY KEY, account TEXT NOT NULL, prompt TEXT NOT NULL, thread TEXT, created INTEGER);
+    CREATE INDEX IF NOT EXISTS direct_by_account ON direct_messages(account,created);
     CREATE TABLE IF NOT EXISTS mails(
       account TEXT, id TEXT, turn TEXT, subject TEXT, body TEXT, created INTEGER,
       PRIMARY KEY(account,id));
@@ -28,14 +31,23 @@ export function openStore(path, dir) {
   const query = sql => db.prepare(sql)
   const chatById = id => query('SELECT * FROM chats WHERE id = ?').get(id)
   const turnById = id => query('SELECT * FROM turns WHERE id = ?').get(id)
+  function validate(id, prompt) {
+    ensure(typeof id === 'string' && /^[a-f0-9]{32}$/.test(id), '消息编号无效')
+    ensure(!turnById(id) && !query('SELECT 1 FROM direct_messages WHERE id=?').get(id), '已提交过，请查看记录')
+    ensure(typeof prompt === 'string' && prompt.trim() && prompt.length <= 16000, '消息需在 1 到 16000 字符之间')
+  }
   return {
+    beginDirect(account, { id, prompt }) {
+      validate(id, prompt)
+      query('INSERT INTO direct_messages(id,account,prompt,created) VALUES(?,?,?,?)')
+        .run(id, account, prompt, Date.now())
+      return { turn: { id, prompt, chat: 'dot' } }
+    },
     previous: () => query('SELECT config FROM bootstrap').get()?.config,
     close: () => db.close(),
     begin(account, scope, input) {
       const { id, prompt, chatId, target = '' } = input
-      ensure(typeof id === 'string' && /^[a-f0-9]{32}$/.test(id), '消息编号无效')
-      ensure(!turnById(id), '已提交过，请查看记录')
-      ensure(typeof prompt === 'string' && prompt.trim() && prompt.length <= 16000, '任务需在 1 到 16000 字符之间')
+      validate(id, prompt)
       ensure(typeof target === 'string' && !/[\x00-\x1f]/.test(target) && target.length <= 500, '请检查任务标识')
       const chat = chatId ? chatById(chatId) : null
       if (chatId) {
@@ -60,6 +72,9 @@ export function openStore(path, dir) {
       }
       return { turn, chat: chat && { ...chat, target } }
     },
+    sentDirect(id, thread) {
+      query('UPDATE direct_messages SET thread=? WHERE id=?').run(thread, id)
+    },
     sent(id, thread) {
       query("UPDATE turns SET status='sent',thread=? WHERE id=?").run(thread, id)
     },
@@ -73,7 +88,8 @@ export function openStore(path, dir) {
     since: account => query('SELECT since FROM sync WHERE account=?').get(account)?.since,
     seen: (account, id) => !!query('SELECT 1 FROM mails WHERE account=? AND id=?').get(account, id),
     receive(account, mail) {
-      const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=?').all(account)
+      const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=? ' +
+        'UNION ALL SELECT id,thread FROM direct_messages WHERE account=?').all(account, account)
       query('INSERT OR IGNORE INTO mails VALUES(?,?,?,?,?,?)')
         .run(account, mail.id, linkMail(mail, turns), mail.subject, mail.body, mail.created)
     },
@@ -82,6 +98,14 @@ export function openStore(path, dir) {
     },
     view(account, selected) {
       const chats = query('SELECT id,project,title,target,created FROM chats WHERE account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=chats.id) DESC').all(account)
+      if (selected === 'dot') {
+        const direct = query(`SELECT id, prompt AS body, created, thread, 1 AS outgoing
+          FROM direct_messages WHERE account=?
+          UNION ALL SELECT m.id, m.body, m.created, NULL, 0
+          FROM mails m JOIN direct_messages d ON d.id=m.turn AND d.account=m.account
+          WHERE m.account=? ORDER BY created, outgoing DESC`).all(account, account)
+        return { chats, direct, synced: this.since(account) }
+      }
       const active = chats.find(c => c.id === selected)
       const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort ' +
         'FROM turns t LEFT JOIN turn_preferences p ON p.turn=t.id WHERE t.chat=? ORDER BY t.created,t.rowid').all(active.id) : []

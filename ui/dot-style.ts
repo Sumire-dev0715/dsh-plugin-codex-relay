@@ -1,15 +1,27 @@
 export const css = `
-      .dotbox{color-scheme:light dark;background:Canvas;color:CanvasText;text-align:left;width:min(960px,96vw);
+      .dotbox{color-scheme:light dark;background:light-dark(#fff,#1b1b1b);color:CanvasText;text-align:left;width:min(1080px,96vw);overflow:hidden;--rail:240px;--side:light-dark(#f6f6f6,#101010);
         height:min(760px,92vh);margin:auto;padding:0;border:none;border-radius:16px;font:14px/1.55 system-ui;
         --line:color-mix(in srgb,currentColor 16%,transparent);--fill:color-mix(in srgb,currentColor 6%,transparent)}
       .dotbox::backdrop{background:#10162077}
       .dotbox[open]{display:flex;flex-direction:column}
       .dotbox *{box-sizing:border-box}
       .dotbox>header,.dotbox main>footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 16px}
-      .dotbox>header{border-bottom:1px solid var(--line)}
-      .dotbox>section{display:grid;grid-template-columns:210px 1fr;flex:1;min-height:0}
-      .dotbox nav{background:var(--fill);padding:12px;overflow:auto}
-      .dotbox nav button{display:block;width:100%;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-bottom:6px}
+      .dotbox>header{height:58px;padding:0 14px 0 0;flex-wrap:nowrap;flex:none}
+      .dotbox>header button{display:grid;place-items:center;border:none;padding:7px}
+      .dotbox .brand{display:flex;align-items:center;height:100%;background:var(--side);flex:0 0 var(--rail);padding-left:22px;font-size:17px;letter-spacing:-.4px}
+      .dotbox .page-title{flex:1;padding:0 14px;font-size:15px}
+      .dotbox .page-title,.dotbox nav button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      .dotbox .mail-status{white-space:nowrap}
+      .dotbox>section{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);flex:1;min-height:0;position:relative}
+      .dotbox nav{display:flex;flex-direction:column;min-height:0;padding:0 10px 10px;background:var(--side);overflow:auto}
+      .dotbox nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:39px;border:none;padding:8px 12px;flex:none}
+      .dotbox nav svg{flex:none}
+      .dotbox nav [aria-current=page]{background:color-mix(in srgb,currentColor 11%,transparent)}
+      .dotbox .sortbar{display:flex;align-items:center;justify-content:space-between;padding-left:12px;margin-top:20px;opacity:.72;font-size:13px}
+      .dotbox .sortbar button{width:auto;min-height:30px}
+      .dotbox .recents{overflow:auto;flex:1;min-height:55px}
+      .dotbox .settings-link{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+      .dotbox>header .menu,.dotbox .scrim{display:none}
       .dotbox main{min-width:0;min-height:0;display:flex;flex-direction:column}
       .dotbox .history{flex:1;overflow:auto;padding:16px 22px;overflow-wrap:anywhere}
       .dotbox article{margin-bottom:18px;white-space:pre-wrap;line-height:1.7}
@@ -30,12 +42,38 @@ export const css = `
       .dotbox .options input,.dotbox .options select{display:block;height:36px;margin:3px 0}
       .dotbox .options option{background:Canvas;color:CanvasText}
       .dotbox .warning{background:#d977061f;padding:8px 14px}
+      .dotbox .chat{padding:0 18px 18px}
+      .dotbox .chat .history{padding:22px 10px}
+      .dotbox .chat .history:has(.welcome){display:grid;place-items:center}
+      .dotbox .welcome{text-align:center;max-width:480px;padding:18px 0}
+      .dotbox .welcome h3{font-size:25px;letter-spacing:-.6px;margin:12px 0 8px}
+      .dotbox .welcome p{opacity:.7;margin:0 0 22px}
+      .dotbox .welcome button{border-radius:24px;padding:8px 18px}
+      .dotbox .user{background:var(--fill);border-radius:18px;padding:10px 16px;margin-left:auto;width:fit-content;max-width:86%}
+      .dotbox .chat>footer{background:light-dark(#fff,#292929);border:1px solid var(--line);border-radius:24px;padding:10px 12px;box-shadow:0 3px 14px #0000000a;gap:6px}
+      .dotbox .chat>footer textarea{background:none;border:none;padding:6px;min-height:50px;max-height:25vh;resize:vertical;font-size:15px}
+      .dotbox .chat>footer textarea:focus{outline:none}
+      .dotbox .chat>footer:focus-within{border-color:color-mix(in srgb,currentColor 32%,transparent)}
+      .dotbox .options:not([open]){width:auto;max-width:78%;font-size:13px}
+      .dotbox .options summary{padding:5px}
+      .dotbox .destination{flex:1;text-align:right;margin-right:4px;min-width:65px}
+      .dotbox .chat .submit{width:34px;height:34px;border:none;border-radius:50%;display:grid;place-items:center;padding:0;background:CanvasText;color:Canvas}
+      .dotbox .chat .submit:disabled{opacity:.32}
       @media(max-width:680px){
-        .dotbox>section{grid-template-columns:100%;grid-template-rows:auto 1fr}
-        .dotbox nav{display:flex;gap:6px;padding:6px}
-        .dotbox nav button{flex:none;width:auto;max-width:180px;margin:0}
+        .dotbox>header{padding:0 10px;height:50px;gap:4px}
+        .dotbox>header .menu{display:grid}
+        .dotbox .brand,.dotbox .mail-status{display:none}
+        .dotbox .page-title{padding-left:4px}
+        .dotbox>section{grid-template-columns:100%}
+        .dotbox nav{display:none;position:absolute;inset:0 auto 0 0;z-index:3;width:min(80%,268px);padding-top:8px}
+        .dotbox .menu-open nav{display:flex}
+        .dotbox .menu-open .scrim{display:block;position:absolute;inset:0;z-index:2;background:#0006;border:0;border-radius:0}
+        .dotbox .chat{padding:0 10px 10px}
+        .dotbox .welcome h3{font-size:21px}
+        .dotbox .chat>footer{padding:8px 10px;gap:3px}
+        .dotbox .options:not([open]){max-width:100%;overflow:hidden}
+        .dotbox .options summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       }
-      .dotbox .user{background:var(--fill);border-radius:12px;padding:10px 14px}
       .dotbox .connections .history[hidden]{display:none}
       .dotbox .switcher{display:flex;gap:6px;margin:14px 22px 0;border-bottom:1px solid var(--line)}
       .dotbox .switcher button{border:none;border-radius:0;padding:8px 12px;border-bottom:2px solid transparent;opacity:.75}
@@ -72,6 +110,5 @@ export const css = `
       }
       .dotbox textarea{min-height:76px;resize:vertical}
       .dotbox input,.dotbox select,.dotbox textarea{min-width:0}
-      .dotbox nav button:not(.primary){border-color:transparent}
       .dotbox h3{font-size:18px;font-weight:600;margin-bottom:14px}
 `

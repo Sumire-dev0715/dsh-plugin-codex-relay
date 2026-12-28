@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-codex-relay",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Project-scoped DSH remote tools for Codex Cloud over Tailscale, with optional Dot conversations",

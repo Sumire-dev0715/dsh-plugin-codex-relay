@@ -48,7 +48,43 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   const { turns } = await app.control({ op: 'view', selected })
   assert.equal(turns[0].answer, '完成')
   assert.equal(turns[0].model, 'GPT-6.3 Astra')
-  assert.equal(turns[0].effort, '中')
+  assert.equal(turns[0].effort, 'Medium')
   assert.equal(turns[1].model, null)
   assert.equal(turns[1].status, 'unknown')
+})
+
+test('Dot gets plain mail without a grant, model instructions or a Codex conversation', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'dot-only-'))
+  const config = { sender: 'user@example.com', dot: 'test@dotmail.com', env: 'pod' }
+  const input = { op: 'direct', id: '9'.repeat(32), config, prompt: '你好\n请直接回复。' }
+  const sent = []
+  const gmail = {
+    status: () => ({ identity: config.sender }), disconnect() {},
+    api: () => async (path, data) => {
+      if (path === 'messages/send') {
+        sent.push(Buffer.from(data.raw, 'base64url').toString())
+        return { threadId: 'dot-thread' }
+      }
+      if (path.startsWith('messages?')) return { messages: [{ id: 'new' }] }
+      return { id: 'new', threadId: 'dot-thread', internalDate: String(Date.now() + 1), payload: {
+        headers: [{ name: 'From', value: config.dot }], mimeType: 'text/plain',
+        body: { data: Buffer.from('直接回信').toString('base64url') },
+      } }
+    },
+  }
+  const app = bridge(dir, () => null, gmail)
+  t.after(() => { app.close(); rmSync(dir, { recursive: true, force: true }) })
+  await app.control({ op: 'save', config })
+  await assert.rejects(app.control({ ...input, op: 'send' }), /授权/)
+  await assert.rejects(app.control({ ...input, config: { ...config, dot: 'other@dotmail.com' } }))
+  await assert.rejects(app.control({ ...input, prompt: '   ' }))
+  assert.equal((await app.control(input)).selected, 'dot')
+  await assert.rejects(app.control(input), /已提交/)
+  assert.equal(sent.length, 1)
+  assert.equal(Buffer.from(sent[0].split('\r\n\r\n')[1], 'base64').toString(), input.prompt)
+  assert.equal(app.sink.deliver('g', input.id, 'no'), 'unknown')
+  await app.control({ op: 'sync' })
+  const view = await app.control({ op: 'view', selected: 'dot' })
+  assert.equal(view.chats.length, 0)
+  assert.deepEqual(view.direct.map(m => m.body), [input.prompt, '直接回信'])
 })

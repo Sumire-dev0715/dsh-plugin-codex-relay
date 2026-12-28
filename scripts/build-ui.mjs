@@ -1,10 +1,11 @@
 import { build } from 'esbuild'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { setupScript, setupPrompt, health } from '../src/cloud.js'
+import { digest, file, prepare, tag } from '../src/cloud.js'
 
 const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'))
-const digest = createHash('sha256').update(readFileSync('skills/dsh-remote-tools/client.py')).digest('hex')
+if (tag !== 'v' + version || createHash('sha256').update(readFileSync(file)).digest('hex') !== digest)
+  throw Error('Update the pinned release and client digest in src/cloud.js')
 await build({
   entryPoints: ['ui/index.tsx'],
   bundle: true,
@@ -13,22 +14,17 @@ await build({
   target: 'es2022',
   charset: 'utf8',
   external: ['react'],
-  define: { RELAY_SETUP: JSON.stringify(setupScript(version, digest)), RELAY_VERSION: JSON.stringify(version) },
+  define: { RELAY_VERSION: JSON.stringify(version) },
   banner: { js: `window.__ModuleLoader__.load({id:${JSON.stringify(name)},factory:require=>{const module={exports:{}};const exports=module.exports;` },
   footer: { js: 'return module.exports}});' },
   outfile: 'dist/client.js',
 })
 
-const setup = setupScript(version, digest)
 writeFileSync('docs/CLOUD.md', [
-  '# 配置 Codex 云环境',
-  '以下内容与插件向导一致。任选一种方式，保留原有安装步骤和启动技能。',
-  '## 手动追加安装片段',
-  '客户端固定到发布标签，下载后先验证 SHA-256。需要 Python 3 和 raw.githubusercontent.com 访问权限。',
-  '```bash\n' + setup + '\n```',
-  '本人按[安装指南](../INSTALL.md)连接 Tailscale，设置地址和 HTTP 密钥，发布后新开任务验证。',
-  '```bash\n' + health + '\n```',
-  '## 交给 Dot（待验证）',
-  '把以下整段发给 Dot。自动管理云环境和不绑定仓库的方式均待实测。遇到权限或仓库选择限制时，请手动配置。',
-  '```text\n' + setupPrompt(setup) + '\n```',
+  '# Codex 云端客户端',
+  '新聊天会请 Dot 指定公开工具仓库。Codex 按下面的指令获取客户端，追问时先复用已校验的文件。无需编辑云环境安装脚本。',
+  '先按[连接指南](../INSTALL.md)配置 Tailscale、地址和 HTTP 密钥。需有 Python 3 和仓库文件读取权限，直接下载时需能访问 raw.githubusercontent.com。',
+  '## 手动检查',
+  '在已授权的云任务中可以直接发送以下文字。只检查连接时请要求任务返回版本和有效期，不读写本机项目。',
+  '```text\n' + prepare + '\n```',
 ].join('\n\n') + '\n')

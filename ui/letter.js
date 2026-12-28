@@ -1,7 +1,7 @@
 import { client } from '../src/cloud.js'
 
 // Presentation only. Keep the original message available, including quoted requests.
-const generatedSubject = /\[DSH-[a-f0-9]+\] [a-f0-9]{32}/i
+const generatedSubject = /\[(?:DSH-[a-f0-9]+|Dot)\] [a-f0-9]{32}/i
 const metadata = /^(?:任务(?:名称|名|\s*ID)|(?:任务|对话)?链接)\s*[：:]\s*(?:DSH-\S+|[a-f\d-]{16,}|https:\/\/chatgpt\.com\/\S+)$/i
 
 function replyText(raw) {
@@ -32,6 +32,6 @@ export function readLetter(mail) {
     body: body || raw,
     original: body && body !== raw ? mail.body : '',
     notice: stopped ? summary.slice(0, 120) : '',
-    hint: missing ? '请从「连接设置 → 远程工具 → 首次连接」复制安装脚本，追加到云环境。发布后新建任务。' : '',
+    hint: missing ? '请检查云任务能否读取公开工具仓库或访问 raw.githubusercontent.com，再发送追问。' : '',
   }
 }

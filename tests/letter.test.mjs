@@ -14,7 +14,7 @@ test('show the reason and keep task details, signature and quoted prompt in the 
   assert.equal(mail.original, body)
   assert.match(mail.title, /缺少 client\.py/)
   assert.match(mail.notice, /任务已停止/)
-  assert.match(mail.hint, /安装脚本/)
+  assert.match(mail.hint, /公开工具仓库/)
 })
 
 test('never infer failure from a quote, subject or progress message', () => {

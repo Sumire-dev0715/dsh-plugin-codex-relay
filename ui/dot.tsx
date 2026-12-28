@@ -1,7 +1,9 @@
 import * as React from 'react'
-import { efforts } from '../src/dot/core.js'
+import { efforts, isAstra, normalizeEffort } from '../src/dot/core.js'
 import { readLetter } from './letter'
 import { RemotePanel } from './panel'
+import { Direct } from './direct'
+import { Icon, Navigation } from './navigation'
 import { css } from './dot-style'
 
 async function api(op, args = {}) {
@@ -86,20 +88,23 @@ function Letter({ mail, inbox = false }) {
 }
 
 function requested({ model, effort }) {
-  return [model, effort && '推理强度 ' + effort].filter(Boolean).join(' · ')
+  return [model, effort && '推理强度 ' + normalizeEffort(effort)].filter(Boolean).join(' · ')
 }
 
 function Options({ chat, draft, edit, busy }) {
   const label = requested(draft)
+  function updateModel(model) {
+    edit({ model, effort: draft.effort === 'Persistent' && !isAstra(model) ? '' : draft.effort })
+  }
   return <details className="options">
     <summary>{label ? '请求 ' + label : '模型与推理'}{chat && (draft.target ? ' · 续接 ' + draft.target.slice(0, 32) : ' · 继续当前任务')}</summary>
     <div className="preferences">
       <label>模型<input aria-label="模型" list="dot-models" placeholder="不指定，可输入模型名称" maxLength={64} disabled={busy}
-        value={draft.model} onChange={e => edit({ model: e.target.value })} /></label>
+        value={draft.model} onChange={e => updateModel(e.target.value)} /></label>
       <datalist id="dot-models"><option value="GPT-6.3 Astra" /></datalist>
       <label>推理强度<select aria-label="推理强度" disabled={busy} value={draft.effort} onChange={e => edit({ effort: e.target.value })}>
         <option value="">不指定</option>
-        {efforts.map(level => <option key={level}>{level}</option>)}
+        {efforts.map(level => <option key={level} disabled={level === 'Persistent' && !isAstra(draft.model)}>{level}</option>)}
       </select></label>
     </div>
     <small>仅通过邮件请 Dot 设置。本对话沿用上次选择，实际设置以 Dot 确认为准。</small>
@@ -131,7 +136,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
   const chat = state.chats.find(c => c.id === selected)
   const last = state.turns.at(-1)
   const [draft, setDraft] = React.useState(() => drafts.get(selected) || {
-    text: '', target: chat?.target || '', model: last?.model || '', effort: last?.effort || '',
+    text: '', target: chat?.target || '', model: last?.model || '', effort: normalizeEffort(last?.effort) || '',
   })
   function edit(update) {
     const next = { ...draft, ...update, id: crypto.randomUUID().replaceAll('-', '') }
@@ -161,28 +166,28 @@ function Conversation({ state, selected, run, busy, drafts }) {
       setDraft({ text: '', target: draft.target, model: draft.model.trim(), effort: draft.effort })
     }
   }
-  return <main>
+  return <main className="chat">
     <div className="history" ref={history}>
-      {!chat && <article>
-        <h3>新建独立对话</h3>
-        <p>首条消息会请 Dot 创建 Codex 任务。每次发送一封邮件，Codex 通过 Tailscale 回传结果。</p>
+      {!chat && <div className="welcome">
+        <h3>今天想让 Codex 做什么？</h3>
+        <p>发送第一条消息后，Dot 会在 {state.config?.env || '云环境'} 新建独立任务。</p>
         <button disabled={busy || !!draft.text} onClick={() => edit({ text: '只检查远程连接，回复版本和授权有效期，不读写项目文件。' })}>填入连接测试</button>
-      </article>}
+      </div>}
       {state.turns.map(t => <Turn key={t.id} turn={t} mails={letters.get(t.id) || []} />)}
     </div>
     <footer>
-      <Options {...{ chat, draft, edit, busy }} />
-      <textarea rows={3} value={draft.text} maxLength={16000} disabled={busy} placeholder="输入任务，按 Enter 换行"
+      <textarea rows={2} aria-label="输入任务" value={draft.text} maxLength={16000} disabled={busy} placeholder="给 Codex 发送消息"
         onChange={e => edit({ text: e.target.value })} />
-      <small style={{ flex: 1 }} title={state.scope?.root}>{blocked || state.scope.root.split('/').pop() + ' · ' + state.config.env + ' · ' + state.config.dot}</small>
-      <button disabled={!!blocked || busy || !draft.text.trim()} className="primary" onClick={submit}>
-        {chat ? '发送追问' : '发送任务'}
-      </button>
+      <Options {...{ chat, draft, edit, busy }} />
+      <small className="destination" title={state.scope?.root}>{blocked || state.scope.root.split('/').pop() + ' · ' + state.config.env}</small>
+      <button disabled={!!blocked || busy || !draft.text.trim()} className="submit" onClick={submit}
+        aria-label={chat ? '发送追问' : '发送任务'} title={chat ? '发送追问' : '发送任务'}><Icon name="arrow"/></button>
     </footer>
   </main>
 }
 
 function Dialog({ close, renderFactorySlot }) {
+  const [menu, showMenu] = React.useState(false)
   const [picking, setPicking] = React.useState(false)
   const dialog = React.useRef(null)
   const drafts = React.useRef(new Map())
@@ -252,29 +257,40 @@ function Dialog({ close, renderFactorySlot }) {
       return result
     } catch (err) {
       if (tab) tab.close()
-      warn(op === 'send' ? err.message + '。请先检查对话记录再决定是否重试。' : err.message)
+      warn(op === 'send' || op === 'direct' ? err.message + '。请先检查对话记录再决定是否重试。' : err.message)
     } finally { setBusy(false) }
   }
-  const nav = (id, title) => <button key={id} disabled={busy} className={selected === id ? 'primary' : ''}
-    onClick={() => { select(id); warn('') }}>{title}</button>
+  function choose(id) {
+    select(id)
+    showMenu(false)
+    warn('')
+  }
+  const title = { '': '新聊天', dot: 'Dot', inbox: 'Dot 收件箱', setup: '连接设置' }[selected]
+    || state?.chats?.find(c => c.id === selected)?.title
   const problem = warning || state?.error || mailError
-  return <dialog ref={dialog} className="dotbox" onCancel={close} aria-label="Dot 对话">
+  return <dialog ref={dialog} className="dotbox" onCancel={event => {
+    if (menu) { event.preventDefault(); showMenu(false) }
+    else close()
+  }} aria-label="Dot 对话">
     <style>{css}</style>
-    <header><strong>Dot 对话</strong>
-      <small style={{ flex: 1 }}>{state?.enabled && (state.connected ? 'Gmail 已连接' : state.waiting ? '等待 Google 授权' : state.identity ? '请确认账号' : 'Gmail 未连接')}</small>
-      {state?.connected && <button onClick={sync}>检查来信</button>}
-      <button onClick={close}>关闭</button>
+    <header>
+      <button className="menu" aria-label="聊天菜单" aria-expanded={menu} onClick={() => showMenu(!menu)}><Icon name="menu"/></button>
+      <strong className="brand">Codex Relay</strong>
+      <strong className="page-title">{title}</strong>
+      <small className="mail-status">{state?.enabled && (state.connected ? 'Gmail 已连接' : state.waiting ? '等待 Google 授权' : state.identity ? '请确认账号' : 'Gmail 未连接')}</small>
+      {state?.connected && <button onClick={sync} aria-label="检查来信" title="检查来信"><Icon name="refresh"/></button>}
+      <button onClick={close} aria-label="关闭" title="关闭"><Icon name="close"/></button>
     </header>
     {problem && <div className="warning" role="alert">{problem}</div>}
     {!state && warning && <div className="history">
       <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
     </div>}
-    {state && <section>
-      <nav>{state.enabled && <>{nav('', '＋ 新建对话')}{nav('inbox', 'Dot 收件箱')}</>}
-        {nav('setup', '连接设置')}
-        {state.chats?.map(c => nav(c.id, c.title))}</nav>
+    {state && <section className={menu ? 'menu-open' : ''}>
+      <Navigation {...{ state, selected, busy, choose }} />
+      {menu && <button className="scrim" aria-label="收起菜单" onClick={() => showMenu(false)} />}
       {state.selected !== selected || (!state.enabled && selected !== 'setup') ? null
         : selected === 'setup' ? <Connections {...{ state, run, busy, renderFactorySlot, picking, setPicking }} />
+        : selected === 'dot' ? <Direct {...{ state, run, busy }} drafts={drafts.current} />
         : selected === 'inbox' ? <div className="history inbox">
           <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() : '尚未同步'}</small>
           {state.mails.length ? state.mails.map(m => <Letter key={m.id} mail={readLetter(m)} inbox />)
@@ -289,7 +305,7 @@ export function Launcher({ wide, renderFactorySlot }) {
   return <div>
     <button aria-label="Dot 对话" title="Dot 对话"
       style={{ padding: '6px 12px', cursor: 'pointer', color: 'inherit', border: 0, background: 'transparent', font: 'inherit' }} onClick={() => setOpen(true)}>
-      {wide ? 'Dot 对话' : 'Dot'}
+      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Icon name="dot" />{wide ? 'Dot 对话' : 'Dot'}</span>
     </button>
     {open && <Dialog renderFactorySlot={renderFactorySlot} close={() => setOpen(false)} />}
   </div>
