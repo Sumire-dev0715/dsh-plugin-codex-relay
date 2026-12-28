@@ -85,7 +85,7 @@ export function google(path, vault = gmailVault(dirname(path))) {
         let expires = 0, refreshing;
         const account = { api, address: '', remember: false, persist };
         function persist() {
-            ensure(token.refresh_token, 'Google 未提供离线授权，请重新连接 Gmail 后再勾选「记住我」');
+            ensure(token.refresh_token, 'Google 未提供离线授权，请在登录前勾选「记住我」并重新连接 Gmail');
             vault.save(client.client_id, account.address, token.refresh_token);
             saved = true;
         }

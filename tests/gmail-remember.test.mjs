@@ -48,7 +48,7 @@ function fixture(t) {
   return { dir, start, authorize, response, vault, file, key }
 }
 
-test('only explicit opt-in persists a confirmed account, restart verifies it and unchecking keeps this login', async t => {
+test('only explicit opt-in persists a confirmed account, restart verifies it and clearing the grant keeps this login', async t => {
   const { dir, start, authorize, vault, file, key, response } = fixture(t)
   const open = () => bridge(dir, () => null, start())
   let app = open()
@@ -77,10 +77,14 @@ test('only explicit opt-in persists a confirmed account, restart verifies it and
   assert.equal(view.identity, sender)
   assert.doesNotMatch(JSON.stringify(view), /secret-test-refresh|test-access|client_secret/)
   assert.deepEqual(response.refreshes, [secret])
-  await run('rememberGmail', { enabled: false })
+  await run('forgetGmail')
   assert.ok((await run('view')).connected)
   assert.equal(vault.exists() || existsSync(key), false)
-  await run('rememberGmail', { enabled: true })
+  await assert.rejects(run('rememberGmail', { enabled: true }), /不支持/)
+  await run('save', { config })
+  assert.equal(vault.exists(), false)
+  await run('disconnect')
+  await authorize((await run('login', { rememberGmail: true })).url)
   assert.ok(vault.exists())
   await run('disconnect')
   assert.equal(vault.exists() || existsSync(key) || (await run('view')).connected, false)

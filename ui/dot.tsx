@@ -25,36 +25,42 @@ async function api(op, args = {}) {
 
 function MailSettings({ state, run, busy }) {
   const { config, identity, waiting, restoring, savedGmail } = state
-  const [checked, setChecked] = React.useState(!!state.rememberGmail)
-  React.useEffect(() => setChecked(!!state.rememberGmail), [identity, state.rememberGmail])
-  async function changeRemember(enabled) {
-    setChecked(enabled)
-    if (!identity && !savedGmail) return
-    const result = identity ? await run('rememberGmail', { enabled }) : await run('disconnect')
-    if (!result) setChecked(!!state.rememberGmail)
+  const [switching, switchAccount] = React.useState(false)
+  const [checked, setChecked] = React.useState(false)
+  const login = !waiting && !restoring && (!identity || switching)
+  function startLogin(other) {
+    run('login', { switchAccount: other, rememberGmail: checked })
+    switchAccount(false)
+    setChecked(false)
   }
   const [dot, setDot] = React.useState(config?.dot || '')
   const [env, setEnv] = React.useState(config?.env || 'pod')
-  const saved = state.connected && config.dot === dot.trim() && config.env === env.trim()
+  const saved = state.connected && !(state.rememberGmail && !savedGmail) && config.dot === dot.trim() && config.env === env.trim()
   return <div className="setup">
     <h3>Dot 邮箱</h3>
     <b>Google 账号</b>
     <p>{identity || config?.sender || '请使用注册 OpenAI 的 Google 账号登录。'}</p>
     <small>Google 授权包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。</small>
-    <label className="remember-gmail">
-      <input type="checkbox" checked={checked} disabled={busy || waiting}
-        onChange={e => changeRemember(e.target.checked)}/>
+    {login && <label className="remember-gmail">
+      <input type="checkbox" checked={checked} disabled={busy} onChange={e => setChecked(e.target.checked)}/>
       记住我
-    </label>
-    <small>{restoring ? '正在恢复 Gmail 连接…'
-      : savedGmail ? '已在本机加密保存授权。取消勾选会清除保存的授权。'
-      : checked ? '确认账号后会在本机加密保存刷新令牌。请仅在可信设备上使用。'
-      : '勾选后，重启 DSH 再打开 Dot 时会自动连接 Gmail。'}</small>
+    </label>}
+    <small className="oauth-note">如果 Google OAuth 应用仍处于外部测试状态，刷新令牌通常只有 7 天有效期，届时仍需重新登录。</small>
     <div className="inline">
-      {identity || waiting || restoring
-        ? <button disabled={busy} onClick={() => run('disconnect')}>{waiting ? '取消登录' : restoring ? '取消恢复并忘记账号' : '断开 Gmail'}</button>
-        : <button className="primary" disabled={busy} onClick={() => run('login', { rememberGmail: checked })}>连接 Gmail</button>}
-      {config && !waiting && !restoring && <button disabled={busy} onClick={() => run('login', { switchAccount: true })}>切换账号</button>}
+      {login ? <>
+        <button className="primary" disabled={busy} onClick={() => startLogin(switching)}>
+          {switching ? '登录其他账号' : '连接 Gmail'}
+        </button>
+        {switching ? <button disabled={busy} onClick={() => { switchAccount(false); setChecked(false) }}>取消</button>
+          : config && <button disabled={busy} onClick={() => startLogin(true)}>切换账号</button>}
+      </> : waiting ? <button disabled={busy} onClick={() => run('disconnect')}>取消登录</button>
+        : restoring ? <span>正在恢复 Gmail 连接…</span>
+        : <>
+          <button disabled={busy} onClick={() => run('disconnect')}>退出登录</button>
+          <button disabled={busy} onClick={() => switchAccount(true)}>切换账号</button>
+        </>}
+      {savedGmail && !switching && <button disabled={busy} onClick={() => run('forgetGmail')}
+        title="清除本机保存的授权，保留本次登录">清除保存的授权</button>}
     </div>
     {!identity && !savedGmail && <p>首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。</p>}
     <label>你的 Dot 邮箱<input value={dot} placeholder="…@dotmail.com" onChange={e => setDot(e.target.value)} /></label>
@@ -66,7 +72,7 @@ function MailSettings({ state, run, busy }) {
       </button>
       <button disabled={busy} onClick={() => run('toggle', { enabled: false })}>停用 Dot</button>
     </div>
-    <small>断开 Gmail、切换账号或停用 Dot 会清除已保存的授权。停用后停止回传，本机历史保留。</small>
+    <small>停用 Dot 会退出登录并停止回传，本机历史保留。</small>
   </div>
 }
 
@@ -171,7 +177,6 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
       {!chat && <div className="welcome">
         <h3>今天想让 Codex 做什么？</h3>
         <p>首条消息会让 Dot 在 {state.config?.env || '云环境'} 新建 Codex 对话，追问自动续接。</p>
-        <button disabled={busy || !!draft.text} onClick={() => edit({ text: '只检查远程连接，回复版本和授权有效期，不读写项目文件。' })}>填入连接测试</button>
       </div>}
       {state.turns.map(t => <Turn key={t.id} turn={t} mails={letters.get(t.id) || []} />)}
     </div>

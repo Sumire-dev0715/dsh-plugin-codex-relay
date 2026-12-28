@@ -84,7 +84,6 @@ export const css = `
       .dotbox .welcome{text-align:center;max-width:480px;padding:18px 0}
       .dotbox .welcome h3{font-size:25px;letter-spacing:-.6px;margin:12px 0 8px}
       .dotbox .welcome p{opacity:.7;margin:0 0 22px}
-      .dotbox .welcome button{border-radius:24px;padding:8px 18px}
       .dotbox .user{background:var(--fill);border-radius:18px;padding:10px 16px;margin-left:auto;width:fit-content;max-width:86%}
       .dotbox .chat>footer{background:light-dark(#fff,#292929);border:1px solid var(--line);border-radius:24px;padding:10px 12px;box-shadow:0 3px 14px #0000000a;gap:6px}
       .dotbox .chat>footer textarea:focus{outline:none}
@@ -109,6 +108,7 @@ export const css = `
       .dotbox .switcher [aria-pressed=true]{opacity:1;font-weight:600;border-bottom-color:#6484ff}
       .dotbox .setup .remember-gmail{display:flex;align-items:center;gap:8px;margin:18px 0 4px;cursor:pointer;width:fit-content}
       .dotbox .remember-gmail input{width:16px;height:16px;margin:0;accent-color:#4975ee;cursor:pointer}
+      .dotbox .setup .oauth-note{margin-top:8px}
       .dotbox .setup{max-width:640px;margin:auto}
       .dotbox .intro{max-width:440px;margin:auto;padding:28px}
       .dotbox .setup p,.dotbox .intro p{margin:12px 0;opacity:.8}

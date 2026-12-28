@@ -103,8 +103,11 @@ export function bridge(dir, current, gmail) {
                 sending = false;
             }
         }
-        if (data.op === 'rememberGmail') {
-            gmail.setRemember(data.enabled, config?.sender);
+        if (data.op === 'forgetGmail') {
+            if (gmail.status().identity)
+                gmail.setRemember(false);
+            else
+                gmail.disconnect();
             return {};
         }
         ensure(!sending && !syncing, '请等待本次收发结束');

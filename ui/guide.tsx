@@ -46,7 +46,7 @@ export function Guide() {
       <small>限制为 {valid ? url : '你的 Serve 主机'}，可选时再限定 POST /v1/。在本机 WSL 运行下方命令，将剪贴板内容直接粘贴到 HTTP 密钥框。不要粘贴给 Dot。</small>
       <div className="row"><code>{copyKey}</code><Copy text={copyKey}>复制 WSL 命令</Copy></div>
       <b>4　验证连接</b>
-      <small>授权临时项目后，点「新聊天 → 填入连接测试」并发送。也可复制检查要求，直接在 Codex 云任务中使用。</small>
+      <small>授权临时项目后，复制检查要求，在 Codex 云任务中发送。</small>
       <div><Copy text={prepare + '\n只检查连接，回复版本和授权有效期，不读写本机项目文件。'}>复制检查要求</Copy></div>
     </section>
   </details>

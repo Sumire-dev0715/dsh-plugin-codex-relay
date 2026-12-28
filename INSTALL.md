@@ -56,7 +56,7 @@ tailscale serve --bg --https=443 http://127.0.0.1:18765
 
 ## 4. 验证
 
-保存并发布环境配置。在该环境新建 Codex 任务，发送[检查要求](docs/CLOUD.md)。使用 Dot 时可直接点 **新聊天 → 填入连接测试**。核对版本和有效期，测试后在本机执行 `node dist/ctl.js off`。
+保存并发布环境配置。在该环境新建 Codex 任务，发送[检查要求](docs/CLOUD.md)。核对版本和有效期，测试后在本机执行 `node dist/ctl.js off`。
 
 - 若无法获取客户端，检查公库访问权限、发布标签和 raw.githubusercontent.com。
 - 401 检查密钥及主机范围，403 检查授权，502 检查 WSL、授权时间和 Serve。

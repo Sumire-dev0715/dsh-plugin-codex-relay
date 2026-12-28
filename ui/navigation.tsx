@@ -69,7 +69,7 @@ export function Navigation({ state, selected, choose, busy, run }) {
       {item('dot', 'Dot', 'dot')}
       {item('inbox', 'Dot 收件箱', 'inbox')}
       <div className="sortbar">
-        <span>{byName ? '名称 A–Z' : '最近'}</span>
+        <span>{byName ? '名称' : '最近'}</span>
         <button type="button" aria-label={byName ? '按最近时间排序' : '按名称排序'}
           title={byName ? '按最近时间排序' : '按名称排序'} onClick={() => sort(!byName)}><Icon name="sort" size={17}/></button>
         <button type="button" disabled={!state.config || busy} aria-label="新建文件夹" title="新建文件夹"
