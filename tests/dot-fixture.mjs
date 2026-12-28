@@ -6,6 +6,12 @@ import assert from 'node:assert/strict'
 assert.ok(existsSync(join(process.env.HOME, '.disposable-remote-test')))
 const original = globalThis.fetch
 let subject
+const messages = {
+  '123': 'Dot 已收到任务，独立 Codex 云端对话已创建并启动，使用已配置的 pod 环境。\n\n任务名称：DSH-0123456789abcdef',
+  '124': '本次任务已按要求停止。\n\n任务 ID：01234567-89ab-cdef-0123-456789abcdef\n链接：https://chatgpt.com/codex/example\n\n失败原因：pod 云环境缺少 /workspace/.dsh-codex-relay/client.py，无法启动健康检查。'
+}
+const footer = '\n\n---\n由 ChatGPT 中的个人助理 dot 发送。\n\nOn Monday, user@example.com wrote:\n> 请新建独立 Codex 云端对话。'
+
 globalThis.fetch = async (input, options) => {
   const url = new URL(input.url || input)
   if (url.host === 'oauth2.googleapis.com') {
@@ -23,12 +29,13 @@ globalThis.fetch = async (input, options) => {
     assert.ok(body.includes('测试任务') && body.includes('client.py health'))
     return Response.json({ threadId: 'fake' })
   }
-  if (url.pathname.endsWith('/messages')) return Response.json({ messages: subject ? [{ id: '123' }] : [] })
-  if (url.pathname.endsWith('/messages/123')) return Response.json({
-    id: '123', threadId: 'fake', internalDate: String(Date.now()),
+  if (url.pathname.endsWith('/messages')) return Response.json({ messages: subject ? [{ id: '124' }, { id: '123' }] : [] })
+  const id = url.pathname.split('/').at(-1)
+  if (Object.hasOwn(messages, id)) return Response.json({
+    id, threadId: 'fake', internalDate: String(Date.now() - (id === '123' ? 60000 : 0)),
     payload: {
       headers: [{ name: 'From', value: 'test@dotmail.com' }, { name: 'Subject', value: 'Re: ' + subject }],
-      mimeType: 'text/plain', body: { data: Buffer.from('Dot 已收到任务').toString('base64url') },
+      mimeType: 'text/plain', body: { data: Buffer.from(messages[id] + footer).toString('base64url') },
     },
   })
   throw Error('unexpected Gmail route')

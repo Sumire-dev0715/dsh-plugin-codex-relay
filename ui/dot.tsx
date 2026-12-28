@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { readLetter } from './letter'
 import { css } from './dot-style'
 
 async function api(op, args = {}) {
@@ -42,12 +43,37 @@ function Setup({ state, run, busy }) {
   </div></div>
 }
 
-function Letter({ mail, fold = false }) {
-  const date = new Date(mail.created).toLocaleString()
-  const generated = /\[DSH-[a-f0-9]+\] [a-f0-9]{32}/i.test(mail.subject)
-  const title = generated ? 'Dot 来信 · ' + mail.body.trim().split('\n')[0].slice(0, 42) : 'Dot · ' + (mail.subject || '无主题')
-  if (fold) return <details><summary>{title}</summary><small>{date}</small>{mail.body}</details>
-  return <article><b>{title}</b><small>{date}</small>{mail.body}</article>
+function Letter({ mail, inbox = false }) {
+  const date = new Date(mail.created)
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
+  return <details className="letter">
+    <summary>
+      {(!inbox || !mail.subject) && <span className="sender">Dot 来信</span>}
+      <span className={mail.subject ? 'preview' : 'preview excerpt'}>{mail.title}</span>
+      {inbox && <time title={date.toLocaleString()}>{date.toLocaleDateString()} {time}</time>}
+    </summary>
+    <div className="message">
+      {!inbox && <small>{date.toLocaleString()}</small>}
+      {mail.body}
+      {mail.original && <details className="original">
+        <summary>查看完整邮件</summary>
+        {mail.original}
+      </details>}
+    </div>
+  </details>
+}
+
+function Turn({ turn, mails }) {
+  const latest = mails.at(-1)
+  return <>
+    <article className="user"><b>我</b><small>{new Date(turn.created).toLocaleString()}</small>{turn.prompt}</article>
+    <article>
+      {!turn.answer && latest?.notice
+        ? <div className="notice" role="status"><b>Dot · {latest.notice}</b>{latest.hint}</div>
+        : <><b>Codex</b>{turn.answer || (turn.status === 'sent' ? '邮件已发出，等待回传…' : '发送未确认，请检查 Gmail 已发送邮件。')}</>}
+      {mails.map(m => <Letter key={m.id} mail={m} />)}
+    </article>
+  </>
 }
 
 function Conversation({ state, selected, run, busy, drafts }) {
@@ -60,6 +86,11 @@ function Conversation({ state, selected, run, busy, drafts }) {
   }
   const history = React.useRef(null)
   const last = state.turns.at(-1)
+  const letters = new Map()
+  for (const mail of state.mails) {
+    if (!letters.has(mail.turn)) letters.set(mail.turn, [])
+    letters.get(mail.turn).push(readLetter(mail))
+  }
   React.useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight
   }, [last?.id, last?.answer])
@@ -84,13 +115,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
         <p>首条消息会请 Dot 创建 Codex 任务。每次发送一封邮件，Codex 通过 Tailscale 回传结果。</p>
         <button disabled={busy || !!draft.text} onClick={() => edit({ text: '只检查远程连接，回复版本和授权有效期，不读写项目文件。' })}>填入连接测试</button>
       </article>}
-      {state.turns.map(t => <React.Fragment key={t.id}>
-        <article className="user"><b>我</b><small>{new Date(t.created).toLocaleString()}</small>{t.prompt}</article>
-        <article><b>Codex</b>
-          {t.answer || (t.status === 'sent' ? '邮件已发出，等待回传…' : '发送未确认，请检查 Gmail 已发送邮件。')}
-          {state.mails.filter(m => m.turn === t.id).map(m => <Letter key={m.id} mail={m} fold={!!t.answer} />)}
-        </article>
-      </React.Fragment>)}
+      {state.turns.map(t => <Turn key={t.id} turn={t} mails={letters.get(t.id) || []} />)}
     </div>
     <footer>
       {chat && <details><summary>{chat.target ? '续接任务 · ' + chat.target.slice(0, 32) : '继续当前任务 · 更改目标'}</summary>
@@ -194,9 +219,10 @@ function Dialog({ close }) {
       <nav>{nav('', '＋ 新建对话')}{nav('inbox', 'Dot 收件箱')}{nav('setup', '连接设置')}
         {state.chats.map(c => nav(c.id, c.title))}</nav>
       {state.selected !== selected ? null : selected === 'setup' ? <Setup state={state} run={run} busy={busy} />
-        : selected === 'inbox' ? <div className="history">
-          <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() + ' · 最近 100 封' : '尚未同步'}</small>
-          {state.mails.map(m => <Letter key={m.id} mail={m} />)}
+        : selected === 'inbox' ? <div className="history inbox">
+          <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() : '尚未同步'}</small>
+          {state.mails.length ? state.mails.map(m => <Letter key={m.id} mail={readLetter(m)} inbox />)
+            : <p>暂无 Dot 来信</p>}
         </div> : <Conversation key={selected} {...{ state, selected, run, busy }} drafts={drafts.current} />}
     </section>}
   </dialog>

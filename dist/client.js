@@ -77,7 +77,7 @@ function Guide() {
   const [input, edit] = React.useState("");
   const url = input.trim().replace(/\/$/, "");
   const valid = urlPattern.test(url);
-  const snippet = automatic ? setupPrompt(`# DSH Codex Relay v0.5.0
+  const snippet = automatic ? setupPrompt(`# DSH Codex Relay v0.5.1
 (
   set -eu
   python3 -I - <<'PY_RELAY'
@@ -92,7 +92,7 @@ if dest.parent.is_symlink() or dest.is_symlink():
     raise SystemExit("Unsafe Relay client path")
 dest.parent.mkdir(mode=0o700, exist_ok=True)
 if not dest.exists() or sha256(dest.read_bytes()).hexdigest() != expected:
-    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.0/skills/dsh-remote-tools/client.py", timeout=30) as response:
+    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.1/skills/dsh-remote-tools/client.py", timeout=30) as response:
         data = response.read(131072)
     if sha256(data).hexdigest() != expected:
         raise SystemExit("Relay client checksum mismatch")
@@ -100,7 +100,7 @@ if not dest.exists() or sha256(dest.read_bytes()).hexdigest() != expected:
         tmp.write(data)
     Path(tmp.name).replace(dest)
 PY_RELAY
-) || exit 1`) : `# DSH Codex Relay v0.5.0
+) || exit 1`) : `# DSH Codex Relay v0.5.1
 (
   set -eu
   python3 -I - <<'PY_RELAY'
@@ -115,7 +115,7 @@ if dest.parent.is_symlink() or dest.is_symlink():
     raise SystemExit("Unsafe Relay client path")
 dest.parent.mkdir(mode=0o700, exist_ok=True)
 if not dest.exists() or sha256(dest.read_bytes()).hexdigest() != expected:
-    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.0/skills/dsh-remote-tools/client.py", timeout=30) as response:
+    with urlopen("https://raw.githubusercontent.com/Sumire-dev0715/dsh-plugin-codex-relay/refs/tags/v0.5.1/skills/dsh-remote-tools/client.py", timeout=30) as response:
         data = response.read(131072)
     if sha256(data).hexdigest() != expected:
         raise SystemExit("Relay client checksum mismatch")
@@ -145,6 +145,37 @@ PY_RELAY
 // ui/dot.tsx
 var React2 = __toESM(require("react"), 1);
 
+// ui/letter.js
+var generatedSubject = /\[DSH-[a-f0-9]+\] [a-f0-9]{32}/i;
+var metadata = /^(?:任务(?:名称|名|\s*ID)|(?:任务|对话)?链接)\s*[：:]\s*(?:DSH-\S+|[a-f\d-]{16,}|https:\/\/chatgpt\.com\/\S+)$/i;
+function replyText(raw) {
+  const lines = raw.split("\n");
+  const end = lines.findIndex((line, i) => /^(?:由\s*ChatGPT\s*中的个人助理\s*dot\s*发送[。.]?|On .+ wrote:|[在于].+写道[：:])$/i.test(line.trim()) || i > 0 && !lines[i - 1].trim() && /^>/.test(line) && /^>/.test(lines[i + 1]));
+  const reply = end < 0 ? lines : lines.slice(0, end);
+  if (end >= 0) {
+    while (reply.length && /^(?:---?)?$/.test(reply.at(-1).trim())) reply.pop();
+  }
+  return reply.filter((line) => !metadata.test(line.trim())).join("\n").trim().replace(/\n{3,}/g, "\n\n");
+}
+function readLetter(mail) {
+  const raw = mail.body.replace(/\r\n?/g, "\n").trim();
+  const body = replyText(raw);
+  const subject = generatedSubject.test(mail.subject) ? "" : mail.subject?.trim();
+  const first = body.split("\n", 1)[0];
+  const stopped = /^(?:本次)?任务(?:已(?:按要求)?停止|执行失败|已失败|已终止)(?:[。！!，,：:\s]|$)/.test(first);
+  const missing = stopped && body.split("\n").some((line) => line.includes(client) && /缺少|找不到|缺失|不存在/.test(line));
+  const summary = missing ? "任务已停止，云环境缺少 client.py" : first;
+  return {
+    ...mail,
+    subject,
+    title: subject || summary || "查看邮件",
+    body: body || raw,
+    original: body && body !== raw ? mail.body : "",
+    notice: stopped ? summary.slice(0, 120) : "",
+    hint: missing ? "请从「远程工具 → 首次连接」复制安装脚本，追加到云环境。发布后新建任务。" : ""
+  };
+}
+
 // ui/dot-style.ts
 var css = `
       .dotbox{color-scheme:light dark;background:Canvas;color:CanvasText;text-align:left;width:min(960px,96vw);
@@ -171,7 +202,7 @@ var css = `
       .dotbox button.primary{color:white;background:#3457cc}
       .dotbox button:disabled{opacity:.48;cursor:default}
       .dotbox footer{border-top:1px solid var(--line)}
-      .dotbox details{width:100%;cursor:pointer}
+      .dotbox details{width:100%}
       .dotbox .warning{background:#d977061f;padding:8px 14px}
       @media(max-width:680px){
         .dotbox section{grid-template-columns:100%;grid-template-rows:auto 1fr}
@@ -183,8 +214,31 @@ var css = `
       .dotbox .intro{max-width:440px;margin:auto;padding:28px}
       .dotbox .setup p,.dotbox .intro p{margin:12px 0;opacity:.8}
       .dotbox .inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
-      .dotbox summary{white-space:normal;overflow-wrap:anywhere}
-      .dotbox article details{margin-top:10px;padding-left:12px;border-left:2px solid var(--line)}
+      .dotbox summary{cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+      .dotbox .notice{background:#d9770614;border-left:3px solid #d97706;padding:8px 12px}
+      .dotbox article .letter{margin-top:10px;padding-left:12px;border-left:2px solid var(--line)}
+      .dotbox .letter>summary{display:flex;align-items:center;gap:8px;min-height:28px}
+      .dotbox .letter>summary::-webkit-details-marker{display:none}
+      .dotbox .letter>summary::before{content:'';flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+        width:7px;height:7px;transform:rotate(-45deg);margin:0 4px 0 2px}
+      .dotbox .letter[open]>summary::before{transform:rotate(45deg)}
+      .dotbox .letter>summary:hover{background:var(--fill)}
+      .dotbox .preview{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .dotbox article .preview::before{content:'·  '}
+      .dotbox .inbox .letter:not([open]) .sender,.dotbox .letter[open] .excerpt{display:none}
+      .dotbox .inbox .sender{flex:1}
+      .dotbox .message{white-space:pre-wrap;line-height:1.7;margin:6px 0 12px 21px}
+      .dotbox .original{margin-top:10px;font-size:13px;opacity:.85}
+      .dotbox .original summary{margin-bottom:6px}
+      .dotbox .inbox>small{margin-bottom:10px}
+      .dotbox .inbox .letter{border-bottom:1px solid var(--line)}
+      .dotbox .inbox .letter>summary{padding:12px 0}
+      .dotbox time{font-size:12px;opacity:.75}
+      @media(max-width:680px){
+        .dotbox .inbox .letter>summary{display:grid;grid-template-columns:13px minmax(0,1fr);row-gap:3px}
+        .dotbox time{grid-column:2}
+        .dotbox .history{padding:12px}
+      }
       .dotbox textarea{min-height:76px;resize:vertical}
       .dotbox input,.dotbox textarea{min-width:0}
       .dotbox nav button:not(.primary){border-color:transparent}
@@ -218,12 +272,14 @@ function Setup({ state, run, busy }) {
     saved ? "设置已保存" : "确认账号并保存"
   ), /* @__PURE__ */ React2.createElement("button", { disabled: busy, onClick: () => run("toggle", { enabled: false }) }, "停用 Dot")), /* @__PURE__ */ React2.createElement("small", null, "停用后断开 Gmail 并停止接收回传。本机历史会保留。")));
 }
-function Letter({ mail, fold = false }) {
-  const date = new Date(mail.created).toLocaleString();
-  const generated = /\[DSH-[a-f0-9]+\] [a-f0-9]{32}/i.test(mail.subject);
-  const title = generated ? "Dot 来信 · " + mail.body.trim().split("\n")[0].slice(0, 42) : "Dot · " + (mail.subject || "无主题");
-  if (fold) return /* @__PURE__ */ React2.createElement("details", null, /* @__PURE__ */ React2.createElement("summary", null, title), /* @__PURE__ */ React2.createElement("small", null, date), mail.body);
-  return /* @__PURE__ */ React2.createElement("article", null, /* @__PURE__ */ React2.createElement("b", null, title), /* @__PURE__ */ React2.createElement("small", null, date), mail.body);
+function Letter({ mail, inbox = false }) {
+  const date = new Date(mail.created);
+  const time = date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return /* @__PURE__ */ React2.createElement("details", { className: "letter" }, /* @__PURE__ */ React2.createElement("summary", null, (!inbox || !mail.subject) && /* @__PURE__ */ React2.createElement("span", { className: "sender" }, "Dot 来信"), /* @__PURE__ */ React2.createElement("span", { className: mail.subject ? "preview" : "preview excerpt" }, mail.title), inbox && /* @__PURE__ */ React2.createElement("time", { title: date.toLocaleString() }, date.toLocaleDateString(), " ", time)), /* @__PURE__ */ React2.createElement("div", { className: "message" }, !inbox && /* @__PURE__ */ React2.createElement("small", null, date.toLocaleString()), mail.body, mail.original && /* @__PURE__ */ React2.createElement("details", { className: "original" }, /* @__PURE__ */ React2.createElement("summary", null, "查看完整邮件"), mail.original)));
+}
+function Turn({ turn, mails }) {
+  const latest = mails.at(-1);
+  return /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("article", { className: "user" }, /* @__PURE__ */ React2.createElement("b", null, "我"), /* @__PURE__ */ React2.createElement("small", null, new Date(turn.created).toLocaleString()), turn.prompt), /* @__PURE__ */ React2.createElement("article", null, !turn.answer && latest?.notice ? /* @__PURE__ */ React2.createElement("div", { className: "notice", role: "status" }, /* @__PURE__ */ React2.createElement("b", null, "Dot · ", latest.notice), latest.hint) : /* @__PURE__ */ React2.createElement(React2.Fragment, null, /* @__PURE__ */ React2.createElement("b", null, "Codex"), turn.answer || (turn.status === "sent" ? "邮件已发出，等待回传…" : "发送未确认，请检查 Gmail 已发送邮件。")), mails.map((m) => /* @__PURE__ */ React2.createElement(Letter, { key: m.id, mail: m }))));
 }
 function Conversation({ state, selected, run, busy, drafts }) {
   const chat = state.chats.find((c) => c.id === selected);
@@ -235,6 +291,11 @@ function Conversation({ state, selected, run, busy, drafts }) {
   }
   const history = React2.useRef(null);
   const last = state.turns.at(-1);
+  const letters = /* @__PURE__ */ new Map();
+  for (const mail of state.mails) {
+    if (!letters.has(mail.turn)) letters.set(mail.turn, []);
+    letters.get(mail.turn).push(readLetter(mail));
+  }
   React2.useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight;
   }, [last?.id, last?.answer]);
@@ -253,7 +314,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
       setDraft({ text: "", target: draft.target });
     }
   }
-  return /* @__PURE__ */ React2.createElement("main", null, /* @__PURE__ */ React2.createElement("div", { className: "history", ref: history }, !chat && /* @__PURE__ */ React2.createElement("article", null, /* @__PURE__ */ React2.createElement("h3", null, "新建独立对话"), /* @__PURE__ */ React2.createElement("p", null, "首条消息会请 Dot 创建 Codex 任务。每次发送一封邮件，Codex 通过 Tailscale 回传结果。"), /* @__PURE__ */ React2.createElement("button", { disabled: busy || !!draft.text, onClick: () => edit({ text: "只检查远程连接，回复版本和授权有效期，不读写项目文件。" }) }, "填入连接测试")), state.turns.map((t) => /* @__PURE__ */ React2.createElement(React2.Fragment, { key: t.id }, /* @__PURE__ */ React2.createElement("article", { className: "user" }, /* @__PURE__ */ React2.createElement("b", null, "我"), /* @__PURE__ */ React2.createElement("small", null, new Date(t.created).toLocaleString()), t.prompt), /* @__PURE__ */ React2.createElement("article", null, /* @__PURE__ */ React2.createElement("b", null, "Codex"), t.answer || (t.status === "sent" ? "邮件已发出，等待回传…" : "发送未确认，请检查 Gmail 已发送邮件。"), state.mails.filter((m) => m.turn === t.id).map((m) => /* @__PURE__ */ React2.createElement(Letter, { key: m.id, mail: m, fold: !!t.answer })))))), /* @__PURE__ */ React2.createElement("footer", null, chat && /* @__PURE__ */ React2.createElement("details", null, /* @__PURE__ */ React2.createElement("summary", null, chat.target ? "续接任务 · " + chat.target.slice(0, 32) : "继续当前任务 · 更改目标"), /* @__PURE__ */ React2.createElement("small", null, "原任务名　DSH-", chat.id), /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("main", null, /* @__PURE__ */ React2.createElement("div", { className: "history", ref: history }, !chat && /* @__PURE__ */ React2.createElement("article", null, /* @__PURE__ */ React2.createElement("h3", null, "新建独立对话"), /* @__PURE__ */ React2.createElement("p", null, "首条消息会请 Dot 创建 Codex 任务。每次发送一封邮件，Codex 通过 Tailscale 回传结果。"), /* @__PURE__ */ React2.createElement("button", { disabled: busy || !!draft.text, onClick: () => edit({ text: "只检查远程连接，回复版本和授权有效期，不读写项目文件。" }) }, "填入连接测试")), state.turns.map((t) => /* @__PURE__ */ React2.createElement(Turn, { key: t.id, turn: t, mails: letters.get(t.id) || [] }))), /* @__PURE__ */ React2.createElement("footer", null, chat && /* @__PURE__ */ React2.createElement("details", null, /* @__PURE__ */ React2.createElement("summary", null, chat.target ? "续接任务 · " + chat.target.slice(0, 32) : "继续当前任务 · 更改目标"), /* @__PURE__ */ React2.createElement("small", null, "原任务名　DSH-", chat.id), /* @__PURE__ */ React2.createElement(
     "input",
     {
       disabled: busy,
@@ -361,7 +422,7 @@ function Dialog({ close }) {
     title
   );
   const problem = warning || state?.error || mailError;
-  return /* @__PURE__ */ React2.createElement("dialog", { ref: dialog, className: "dotbox", onCancel: close, "aria-label": "Dot 对话" }, /* @__PURE__ */ React2.createElement("style", null, css), /* @__PURE__ */ React2.createElement("header", null, /* @__PURE__ */ React2.createElement("strong", null, "Dot 对话"), /* @__PURE__ */ React2.createElement("small", { style: { flex: 1 } }, state?.enabled && (state.connected ? "Gmail 已连接" : state.waiting ? "等待 Google 授权" : state.identity ? "请确认账号" : "Gmail 未连接")), state?.connected && /* @__PURE__ */ React2.createElement("button", { onClick: sync }, "检查来信"), /* @__PURE__ */ React2.createElement("button", { onClick: close }, "关闭")), problem && /* @__PURE__ */ React2.createElement("div", { className: "warning", role: "alert" }, problem), state && !state.enabled && /* @__PURE__ */ React2.createElement("div", { className: "intro" }, /* @__PURE__ */ React2.createElement("h3", null, "从 DSH 发起 Codex 任务"), /* @__PURE__ */ React2.createElement("p", null, "Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。"), /* @__PURE__ */ React2.createElement("button", { className: "primary", disabled: busy, onClick: () => run("toggle", { enabled: true }) }, "启用 Dot 对话")), state?.enabled && /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("nav", null, nav("", "＋ 新建对话"), nav("inbox", "Dot 收件箱"), nav("setup", "连接设置"), state.chats.map((c) => nav(c.id, c.title))), state.selected !== selected ? null : selected === "setup" ? /* @__PURE__ */ React2.createElement(Setup, { state, run, busy }) : selected === "inbox" ? /* @__PURE__ */ React2.createElement("div", { className: "history" }, /* @__PURE__ */ React2.createElement("small", null, state.synced ? "上次同步 " + new Date(state.synced).toLocaleString() + " · 最近 100 封" : "尚未同步"), state.mails.map((m) => /* @__PURE__ */ React2.createElement(Letter, { key: m.id, mail: m }))) : /* @__PURE__ */ React2.createElement(Conversation, { key: selected, ...{ state, selected, run, busy }, drafts: drafts.current })));
+  return /* @__PURE__ */ React2.createElement("dialog", { ref: dialog, className: "dotbox", onCancel: close, "aria-label": "Dot 对话" }, /* @__PURE__ */ React2.createElement("style", null, css), /* @__PURE__ */ React2.createElement("header", null, /* @__PURE__ */ React2.createElement("strong", null, "Dot 对话"), /* @__PURE__ */ React2.createElement("small", { style: { flex: 1 } }, state?.enabled && (state.connected ? "Gmail 已连接" : state.waiting ? "等待 Google 授权" : state.identity ? "请确认账号" : "Gmail 未连接")), state?.connected && /* @__PURE__ */ React2.createElement("button", { onClick: sync }, "检查来信"), /* @__PURE__ */ React2.createElement("button", { onClick: close }, "关闭")), problem && /* @__PURE__ */ React2.createElement("div", { className: "warning", role: "alert" }, problem), state && !state.enabled && /* @__PURE__ */ React2.createElement("div", { className: "intro" }, /* @__PURE__ */ React2.createElement("h3", null, "从 DSH 发起 Codex 任务"), /* @__PURE__ */ React2.createElement("p", null, "Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。"), /* @__PURE__ */ React2.createElement("button", { className: "primary", disabled: busy, onClick: () => run("toggle", { enabled: true }) }, "启用 Dot 对话")), state?.enabled && /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("nav", null, nav("", "＋ 新建对话"), nav("inbox", "Dot 收件箱"), nav("setup", "连接设置"), state.chats.map((c) => nav(c.id, c.title))), state.selected !== selected ? null : selected === "setup" ? /* @__PURE__ */ React2.createElement(Setup, { state, run, busy }) : selected === "inbox" ? /* @__PURE__ */ React2.createElement("div", { className: "history inbox" }, /* @__PURE__ */ React2.createElement("small", null, state.synced ? "上次同步 " + new Date(state.synced).toLocaleString() : "尚未同步"), state.mails.length ? state.mails.map((m) => /* @__PURE__ */ React2.createElement(Letter, { key: m.id, mail: readLetter(m), inbox: true })) : /* @__PURE__ */ React2.createElement("p", null, "暂无 Dot 来信")) : /* @__PURE__ */ React2.createElement(Conversation, { key: selected, ...{ state, selected, run, busy }, drafts: drafts.current })));
 }
 function Launcher({ wide }) {
   const [open, setOpen] = React2.useState(false);
@@ -721,7 +782,7 @@ function Panel({ renderFactorySlot }) {
     if (!query) return true;
     return (s.title + " " + s.model + " " + s.id).toLowerCase().includes(query);
   });
-  return /* @__PURE__ */ React3.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React3.createElement("style", null, css2), /* @__PURE__ */ React3.createElement("header", null, /* @__PURE__ */ React3.createElement("h2", null, "远程工具"), /* @__PURE__ */ React3.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React3.createElement("small", null, "DSH Codex Relay · ", "0.5.0", "　仅限已认证的私有连接"), /* @__PURE__ */ React3.createElement(Guide, null), a && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React3.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React3.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement(
+  return /* @__PURE__ */ React3.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React3.createElement("style", null, css2), /* @__PURE__ */ React3.createElement("header", null, /* @__PURE__ */ React3.createElement("h2", null, "远程工具"), /* @__PURE__ */ React3.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React3.createElement("small", null, "DSH Codex Relay · ", "0.5.1", "　仅限已认证的私有连接"), /* @__PURE__ */ React3.createElement(Guide, null), a && /* @__PURE__ */ React3.createElement("section", null, /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React3.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React3.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React3.createElement("div", null, /* @__PURE__ */ React3.createElement(
     "button",
     {
       className: "stop",

@@ -23,7 +23,7 @@ export const css = `
       .dotbox button.primary{color:white;background:#3457cc}
       .dotbox button:disabled{opacity:.48;cursor:default}
       .dotbox footer{border-top:1px solid var(--line)}
-      .dotbox details{width:100%;cursor:pointer}
+      .dotbox details{width:100%}
       .dotbox .warning{background:#d977061f;padding:8px 14px}
       @media(max-width:680px){
         .dotbox section{grid-template-columns:100%;grid-template-rows:auto 1fr}
@@ -35,8 +35,31 @@ export const css = `
       .dotbox .intro{max-width:440px;margin:auto;padding:28px}
       .dotbox .setup p,.dotbox .intro p{margin:12px 0;opacity:.8}
       .dotbox .inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
-      .dotbox summary{white-space:normal;overflow-wrap:anywhere}
-      .dotbox article details{margin-top:10px;padding-left:12px;border-left:2px solid var(--line)}
+      .dotbox summary{cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+      .dotbox .notice{background:#d9770614;border-left:3px solid #d97706;padding:8px 12px}
+      .dotbox article .letter{margin-top:10px;padding-left:12px;border-left:2px solid var(--line)}
+      .dotbox .letter>summary{display:flex;align-items:center;gap:8px;min-height:28px}
+      .dotbox .letter>summary::-webkit-details-marker{display:none}
+      .dotbox .letter>summary::before{content:'';flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+        width:7px;height:7px;transform:rotate(-45deg);margin:0 4px 0 2px}
+      .dotbox .letter[open]>summary::before{transform:rotate(45deg)}
+      .dotbox .letter>summary:hover{background:var(--fill)}
+      .dotbox .preview{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .dotbox article .preview::before{content:'·  '}
+      .dotbox .inbox .letter:not([open]) .sender,.dotbox .letter[open] .excerpt{display:none}
+      .dotbox .inbox .sender{flex:1}
+      .dotbox .message{white-space:pre-wrap;line-height:1.7;margin:6px 0 12px 21px}
+      .dotbox .original{margin-top:10px;font-size:13px;opacity:.85}
+      .dotbox .original summary{margin-bottom:6px}
+      .dotbox .inbox>small{margin-bottom:10px}
+      .dotbox .inbox .letter{border-bottom:1px solid var(--line)}
+      .dotbox .inbox .letter>summary{padding:12px 0}
+      .dotbox time{font-size:12px;opacity:.75}
+      @media(max-width:680px){
+        .dotbox .inbox .letter>summary{display:grid;grid-template-columns:13px minmax(0,1fr);row-gap:3px}
+        .dotbox time{grid-column:2}
+        .dotbox .history{padding:12px}
+      }
       .dotbox textarea{min-height:76px;resize:vertical}
       .dotbox input,.dotbox textarea{min-width:0}
       .dotbox nav button:not(.primary){border-color:transparent}
