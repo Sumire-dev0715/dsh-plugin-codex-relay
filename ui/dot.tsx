@@ -1,0 +1,214 @@
+import * as React from 'react'
+import { css } from './dot-style'
+
+async function api(op, args = {}) {
+  const res = await fetch('/dot-bridge/control', {
+    method: 'POST', redirect: 'error',
+    headers: { 'Content-Type': 'application/json', 'X-Dot-Bridge': '1' },
+    body: JSON.stringify({ op, ...args }),
+  })
+  const value = await res.json()
+  if (!res.ok) throw Error(value.error || '请求失败')
+  return value
+}
+
+function Setup({ state, run, busy }) {
+  const { config, identity, waiting } = state
+  const [dot, setDot] = React.useState(config?.dot || '')
+  const [env, setEnv] = React.useState(config?.env || 'pod')
+  const saved = state.connected && config.dot === dot.trim() && config.env === env.trim()
+  return <div className="history"><div className="setup">
+    <h3>连接设置</h3>
+    <b>Google 账号</b>
+    <p>{identity || config?.sender || '请使用注册 OpenAI 的 Google 账号登录。'}</p>
+    <small>授权范围包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。令牌保留在内存中，重启后需要重新连接。</small>
+    <div className="inline">
+      {identity || waiting
+        ? <button disabled={busy} onClick={() => run('disconnect')}>{waiting ? '取消登录' : '断开 Gmail'}</button>
+        : <button className="primary" disabled={busy} onClick={() => run('login')}>连接 Gmail</button>}
+      {config && !waiting && <button disabled={busy} onClick={() => run('login', { switchAccount: true })}>切换账号</button>}
+    </div>
+    {!identity && <p>首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。</p>}
+    <label>你的 Dot 邮箱<input value={dot} placeholder="…@dotmail.com" onChange={e => setDot(e.target.value)} /></label>
+    <label>Codex 云环境<input value={env} onChange={e => setEnv(e.target.value)} /></label>
+    <div className="inline">
+      <button className="primary" disabled={busy || !identity || !dot.trim() || !env.trim() || saved}
+        onClick={() => run('save', { config: { sender: identity, dot: dot.trim(), env: env.trim() } })}>
+        {saved ? '设置已保存' : '确认账号并保存'}
+      </button>
+      <button disabled={busy} onClick={() => run('toggle', { enabled: false })}>停用 Dot</button>
+    </div>
+    <small>停用后断开 Gmail 并停止接收回传。本机历史会保留。</small>
+  </div></div>
+}
+
+function Letter({ mail, fold = false }) {
+  const date = new Date(mail.created).toLocaleString()
+  const generated = /\[DSH-[a-f0-9]+\] [a-f0-9]{32}/i.test(mail.subject)
+  const title = generated ? 'Dot 来信 · ' + mail.body.trim().split('\n')[0].slice(0, 42) : 'Dot · ' + (mail.subject || '无主题')
+  if (fold) return <details><summary>{title}</summary><small>{date}</small>{mail.body}</details>
+  return <article><b>{title}</b><small>{date}</small>{mail.body}</article>
+}
+
+function Conversation({ state, selected, run, busy, drafts }) {
+  const chat = state.chats.find(c => c.id === selected)
+  const [draft, setDraft] = React.useState(drafts.get(selected) || { text: '', target: chat?.target || '' })
+  function edit(update) {
+    const next = { ...draft, ...update, id: crypto.randomUUID().replaceAll('-', '') }
+    setDraft(next)
+    drafts.set(selected, next)
+  }
+  const history = React.useRef(null)
+  const last = state.turns.at(-1)
+  React.useEffect(() => {
+    history.current.scrollTop = history.current.scrollHeight
+  }, [last?.id, last?.answer])
+  const blocked = !state.connected ? '请在连接设置中确认 Google 账号和 Dot 邮箱'
+    : !state.scope ? '请先在远程工具中授权项目'
+    : chat && chat.project !== state.scope.root ? '请切回原项目 ' + chat.project
+    : selected && !chat ? '请重新选择对话' : ''
+  async function submit() {
+    const result = await run('send', {
+      prompt: draft.text, target: draft.target, id: draft.id, grant: state.scope.id,
+      chatId: selected, config: state.config,
+    })
+    if (result) {
+      drafts.delete(selected)
+      setDraft({ text: '', target: draft.target })
+    }
+  }
+  return <main>
+    <div className="history" ref={history}>
+      {!chat && <article>
+        <h3>新建独立对话</h3>
+        <p>首条消息会请 Dot 创建 Codex 任务。每次发送一封邮件，Codex 通过 Tailscale 回传结果。</p>
+        <button disabled={busy || !!draft.text} onClick={() => edit({ text: '只检查远程连接，回复版本和授权有效期，不读写项目文件。' })}>填入连接测试</button>
+      </article>}
+      {state.turns.map(t => <React.Fragment key={t.id}>
+        <article className="user"><b>我</b><small>{new Date(t.created).toLocaleString()}</small>{t.prompt}</article>
+        <article><b>Codex</b>
+          {t.answer || (t.status === 'sent' ? '邮件已发出，等待回传…' : '发送未确认，请检查 Gmail 已发送邮件。')}
+          {state.mails.filter(m => m.turn === t.id).map(m => <Letter key={m.id} mail={m} fold={!!t.answer} />)}
+        </article>
+      </React.Fragment>)}
+    </div>
+    <footer>
+      {chat && <details><summary>{chat.target ? '续接任务 · ' + chat.target.slice(0, 32) : '继续当前任务 · 更改目标'}</summary>
+        <small>原任务名　DSH-{chat.id}</small>
+        <input disabled={busy} value={draft.target} placeholder="指定任务 ID、名称或链接，留空沿用初始任务名"
+          onChange={e => edit({ target: e.target.value })} /></details>}
+      <textarea rows={3} value={draft.text} maxLength={16000} disabled={busy} placeholder="输入任务，按 Enter 换行"
+        onChange={e => edit({ text: e.target.value })} />
+      <small style={{ flex: 1 }} title={state.scope?.root}>{blocked || state.scope.root.split('/').pop() + ' · ' + state.config.env + ' · ' + state.config.dot}</small>
+      <button disabled={!!blocked || busy || !draft.text.trim()} className="primary" onClick={submit}>
+        {chat ? '发送追问' : '发送任务'}
+      </button>
+    </footer>
+  </main>
+}
+
+function Dialog({ close }) {
+  const dialog = React.useRef(null)
+  const drafts = React.useRef(new Map())
+  const [selected, select] = React.useState('')
+  const [state, update] = React.useState(null)
+  const [busy, setBusy] = React.useState(false)
+  const [warning, warn] = React.useState('')
+  const [mailError, mailWarn] = React.useState('')
+  const [epoch, refresh] = React.useState(0)
+  React.useEffect(() => {
+    const el = dialog.current
+    el.showModal()
+    return () => el.close()
+  }, [])
+  React.useEffect(() => {
+    let gone = false, timer
+    async function poll() {
+      try {
+        const data = await api('view', { selected })
+        if (!gone) update({ ...data, selected })
+      } catch (err) {
+        if (!gone) warn(err.message)
+      }
+      if (!gone) timer = setTimeout(poll, 3000)
+    }
+    poll()
+    return () => { gone = true; clearTimeout(timer) }
+  }, [selected, epoch])
+  async function sync() {
+    try {
+      await api('sync')
+      mailWarn('')
+      refresh(n => n + 1)
+    } catch (err) { mailWarn(err.message) }
+  }
+  React.useEffect(() => {
+    if (!state?.connected) return
+    sync()
+    const timer = setInterval(sync, 60000)
+    return () => clearInterval(timer)
+  }, [state?.connected, state?.config?.dot, state?.config?.env])
+  async function run(op, args = {}) {
+    if (busy) return
+    setBusy(true)
+    warn('')
+    const tab = op === 'login' && window.open('about:blank', '_blank')
+    try {
+      if (op === 'login' && !tab) throw Error('请允许本机网页打开登录窗口')
+      const result = await api(op, args)
+      if (result.url) {
+        tab.opener = null
+        tab.location.replace(result.url)
+      }
+      if (result.warning) warn(result.warning)
+      if (result.selected) select(result.selected)
+      if (['save', 'disconnect', 'toggle', 'login'].includes(op)) {
+        if (op === 'toggle' || (op === 'save' && state.config?.sender !== state.identity)) drafts.current.clear()
+        mailWarn('')
+      }
+      if (op === 'toggle') select('setup')
+      refresh(n => n + 1)
+      return result
+    } catch (err) {
+      if (tab) tab.close()
+      warn(op === 'send' ? err.message + '。请先检查对话记录再决定是否重试。' : err.message)
+    } finally { setBusy(false) }
+  }
+  const nav = (id, title) => <button key={id} disabled={busy} className={selected === id ? 'primary' : ''}
+    onClick={() => { select(id); warn('') }}>{title}</button>
+  const problem = warning || state?.error || mailError
+  return <dialog ref={dialog} className="dotbox" onCancel={close} aria-label="Dot 对话">
+    <style>{css}</style>
+    <header><strong>Dot 对话</strong>
+      <small style={{ flex: 1 }}>{state?.enabled && (state.connected ? 'Gmail 已连接' : state.waiting ? '等待 Google 授权' : state.identity ? '请确认账号' : 'Gmail 未连接')}</small>
+      {state?.connected && <button onClick={sync}>检查来信</button>}
+      <button onClick={close}>关闭</button>
+    </header>
+    {problem && <div className="warning" role="alert">{problem}</div>}
+    {state && !state.enabled && <div className="intro">
+      <h3>从 DSH 发起 Codex 任务</h3>
+      <p>Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。</p>
+      <button className="primary" disabled={busy} onClick={() => run('toggle', { enabled: true })}>启用 Dot 对话</button>
+    </div>}
+    {state?.enabled && <section>
+      <nav>{nav('', '＋ 新建对话')}{nav('inbox', 'Dot 收件箱')}{nav('setup', '连接设置')}
+        {state.chats.map(c => nav(c.id, c.title))}</nav>
+      {state.selected !== selected ? null : selected === 'setup' ? <Setup state={state} run={run} busy={busy} />
+        : selected === 'inbox' ? <div className="history">
+          <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() + ' · 最近 100 封' : '尚未同步'}</small>
+          {state.mails.map(m => <Letter key={m.id} mail={m} />)}
+        </div> : <Conversation key={selected} {...{ state, selected, run, busy }} drafts={drafts.current} />}
+    </section>}
+  </dialog>
+}
+
+export function Launcher({ wide }) {
+  const [open, setOpen] = React.useState(false)
+  return <div>
+    <button aria-label="Dot 对话" title="Dot 对话"
+      style={{ padding: '6px 12px', cursor: 'pointer', color: 'inherit', border: 0, background: 'transparent', font: 'inherit' }} onClick={() => setOpen(true)}>
+      {wide ? 'Dot 对话' : 'Dot'}
+    </button>
+    {open && <Dialog close={() => setOpen(false)} />}
+  </div>
+}

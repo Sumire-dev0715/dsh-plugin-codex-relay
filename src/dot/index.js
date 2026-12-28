@@ -1,0 +1,149 @@
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { ensure, message, Notice, settings } from './core.js'
+import { openStore } from './store.js'
+import { google } from './google.js'
+import { syncMail, send } from './mail.js'
+
+export function owner(req, peer) {
+  const headers = req.headers
+  const host = headers.host || ''
+  return peer?.principal?.kind === 'owner' && req.method === 'POST' &&
+    headers['x-dot-bridge'] === '1' && headers['content-type'] === 'application/json' &&
+    /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) &&
+    headers.origin === 'http://' + host && headers['sec-fetch-site'] === 'same-origin'
+}
+
+async function input(req) {
+  const chunks = []
+  let length = 0
+  for await (const part of req) {
+    length += part.length
+    ensure(length <= 98304, '请求过大')
+    chunks.push(part)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+export function bridge(dir, current, gmail) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  const path = join(dir, 'relay.json')
+  const previous = existsSync(path) ? path : join(dir, 'settings.json')
+  let config
+  try { config = settings(JSON.parse(readFileSync(previous, 'utf8'))) }
+  catch (err) { if (err.code !== 'ENOENT') throw err }
+  const db = openStore(join(dir, 'relay.sqlite'), dir)
+  if (!config && db.previous()) config = settings(JSON.parse(db.previous()))
+  let syncing, sending = false
+  const account = () => JSON.stringify(config || {})
+  async function control(data) {
+    const scope = current()
+    const key = account()
+    if (data.op === 'view') return {
+      config, scope, ...gmail.status(),
+      connected: !!config && config.sender === gmail.status().identity, ...db.view(key, data.selected || ''),
+    }
+    if (data.op === 'sync') {
+      const api = gmail.api(config?.sender)
+      syncing ??= syncMail(api, db, key, config.dot).finally(() => { syncing = undefined })
+      await syncing
+      return {}
+    }
+    if (data.op === 'send') {
+      const api = gmail.api(config?.sender)
+      ensure(!sending, '上一封邮件正在发送')
+      ensure(JSON.stringify(settings(data.config || {})) === key, '设置已变化，请核对收件人')
+      ensure(scope && scope.id === data.grant, '授权已变化，请核对当前项目')
+      const { turn, chat } = db.begin(key, scope, data)
+      const request = message(config, turn, chat)
+      sending = true
+      try {
+        db.sent(turn.id, await send(api, config, request))
+        return { selected: turn.chat }
+      } catch {
+        // A timeout might have happened after Gmail accepted the message.
+        return { selected: turn.chat, warning: '发送未确认。请核对 Gmail 已发送邮件，避免重复下发任务。' }
+      } finally {
+        sending = false
+      }
+    }
+    ensure(!sending && !syncing, '请等待本次收发结束')
+    if (data.op === 'save') {
+      const identity = gmail.status().identity
+      ensure(identity && data.config?.sender === identity, '请核对已登录的 Google 账号')
+      const next = settings(data.config)
+      const tmp = path + '.' + randomUUID()
+      writeFileSync(tmp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
+      renameSync(tmp, path)
+      config = next
+    } else if (data.op === 'login') {
+      return { url: await gmail.login(data.switchAccount ? undefined : config?.sender) }
+    } else if (data.op === 'disconnect') gmail.disconnect()
+    else throw new Notice('不支持的操作')
+    return {}
+  }
+  return {
+    control,
+    sink: { deliver: db.deliver },
+    idle: () => !sending && !syncing,
+    close() { gmail.disconnect(); db.close() },
+  }
+}
+
+export function mountDot(ctx, current) {
+  const dir = join(homedir(), '.config', 'dsh-dot-bridge')
+  const flag = join(dir, 'enabled')
+  let app
+  let enabled = false
+  try { enabled = readFileSync(flag, 'utf8') === '1' }
+  catch (err) {
+    if (err.code === 'ENOENT') enabled = ['settings.json', 'conversations.sqlite'].some(file => existsSync(join(dir, file)))
+  }
+  function prepare() {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const info = lstatSync(dir)
+    ensure(info.isDirectory() && info.uid === process.getuid?.() && !(info.mode & 0o077),
+      '请检查 ~/.config/dsh-dot-bridge 目录属主并将权限设为 700')
+  }
+  async function handle(data) {
+    if (data.op === 'toggle') {
+      ensure(typeof data.enabled === 'boolean', '请确认开关状态')
+      prepare()
+      if (!data.enabled) {
+        ensure(!app || app.idle(), '请等待本次收发结束')
+        app?.close()
+        app = undefined
+      }
+      writeFileSync(flag, data.enabled ? '1' : '0', { mode: 0o600 })
+      enabled = data.enabled
+      return { enabled }
+    }
+    if (data.op === 'status' || (!enabled && data.op === 'view')) return { enabled }
+    ensure(enabled, 'Dot 对话未启用')
+    if (!app) {
+      prepare()
+      app = bridge(dir, current, google(join(dir, 'google.json')))
+    }
+    return { enabled, ...await app.control(data) }
+  }
+  const detach = ctx.webServer.register({
+    kind: 'exact', path: '/dot-bridge/control', auth: 'required',
+    async handler(req, res, peer) {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      if (!owner(req, peer)) {
+        res.statusCode = 403
+        return res.end(JSON.stringify({ error: '请在本机 DSH Web 中打开' }))
+      }
+      try {
+        res.end(JSON.stringify(await handle(await input(req))))
+      } catch (err) {
+        res.statusCode = err instanceof Notice ? 400 : 500
+        res.end(JSON.stringify({ error: err instanceof Notice ? err.message : '请求未完成，请检查本机配置和网络' }))
+      }
+    },
+  })
+  return { sink: () => app?.sink, close() { detach(); app?.close() } }
+}

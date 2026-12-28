@@ -1,0 +1,14 @@
+node_modules/
+*.log
+.env*
+*.key
+*.pem
+*.tgz
+*.zip
+coverage/
+__pycache__/
+*.pyc
+*.sqlite*
+google.json
+settings.json
+relay.json

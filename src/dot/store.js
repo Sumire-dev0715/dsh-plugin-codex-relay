@@ -1,0 +1,88 @@
+import { importLegacy } from './migrate.js'
+import { DatabaseSync } from 'node:sqlite'
+import { randomBytes } from 'node:crypto'
+import { closeSync, openSync } from 'node:fs'
+import { delivery, ensure, linkMail } from './core.js'
+
+const uid = () => randomBytes(16).toString('hex')
+
+export function openStore(path, dir) {
+  if (path !== ':memory:') closeSync(openSync(path, 'a', 0o600))
+  const db = new DatabaseSync(path)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bootstrap(config TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS chats(
+      id TEXT PRIMARY KEY, account TEXT, project TEXT, title TEXT, target TEXT, created INTEGER);
+    CREATE TABLE IF NOT EXISTS turns(
+      id TEXT PRIMARY KEY, chat TEXT REFERENCES chats(id), grant TEXT, prompt TEXT,
+      status TEXT, thread TEXT, answer TEXT, created INTEGER);
+    CREATE INDEX IF NOT EXISTS turns_by_chat ON turns(chat,created);
+    CREATE TABLE IF NOT EXISTS mails(
+      account TEXT, id TEXT, turn TEXT, subject TEXT, body TEXT, created INTEGER,
+      PRIMARY KEY(account,id));
+    CREATE TABLE IF NOT EXISTS sync(account TEXT PRIMARY KEY, since INTEGER);
+  `)
+  try { importLegacy(db, dir) } catch (err) { db.close(); throw err }
+  const query = sql => db.prepare(sql)
+  const chatById = id => query('SELECT * FROM chats WHERE id = ?').get(id)
+  const turnById = id => query('SELECT * FROM turns WHERE id = ?').get(id)
+  return {
+    previous: () => query('SELECT config FROM bootstrap').get()?.config,
+    close: () => db.close(),
+    begin(account, scope, input) {
+      const { id, prompt, chatId, target = '' } = input
+      ensure(typeof id === 'string' && /^[a-f0-9]{32}$/.test(id), '消息编号无效')
+      ensure(!turnById(id), '已提交过，请查看记录')
+      ensure(typeof prompt === 'string' && prompt.trim() && prompt.length <= 16000, '任务需在 1 到 16000 字符之间')
+      ensure(typeof target === 'string' && !/[\x00-\x1f]/.test(target) && target.length <= 500, '请检查任务标识')
+      const chat = chatId ? chatById(chatId) : null
+      if (chatId) {
+        ensure(chat?.account === account && chat.project === scope.root, '请切回原项目和账号，或新建对话')
+      }
+      const turn = { id, prompt, chat: chat?.id || uid(), until: scope.until }
+      const now = Date.now()
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        if (chat) query('UPDATE chats SET target=? WHERE id=?').run(target, chat.id)
+        else query('INSERT INTO chats VALUES(?,?,?,?,?,?)')
+          .run(turn.chat, account, scope.root, prompt.trim().slice(0, 40), '', now)
+        query('INSERT INTO turns(id,chat,grant,prompt,status,created) VALUES(?,?,?,?,?,?)')
+          .run(id, turn.chat, scope.id, prompt, 'unknown', now)
+        db.exec('COMMIT')
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
+      }
+      return { turn, chat: chat && { ...chat, target } }
+    },
+    sent(id, thread) {
+      query("UPDATE turns SET status='sent',thread=? WHERE id=?").run(thread, id)
+    },
+    deliver(grant, id, text) {
+      const turn = turnById(id)
+      const result = delivery(turn, grant, text)
+      if (result === 'accepted' && turn.answer == null)
+        query('UPDATE turns SET answer=? WHERE id=? AND answer IS NULL').run(text, id)
+      return result
+    },
+    since: account => query('SELECT since FROM sync WHERE account=?').get(account)?.since,
+    seen: (account, id) => !!query('SELECT 1 FROM mails WHERE account=? AND id=?').get(account, id),
+    receive(account, mail) {
+      const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=?').all(account)
+      query('INSERT OR IGNORE INTO mails VALUES(?,?,?,?,?,?)')
+        .run(account, mail.id, linkMail(mail, turns), mail.subject, mail.body, mail.created)
+    },
+    synced(account, time) {
+      query('INSERT OR REPLACE INTO sync VALUES(?,?)').run(account, time)
+    },
+    view(account, selected) {
+      const chats = query('SELECT id,project,title,target,created FROM chats WHERE account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=chats.id) DESC').all(account)
+      const active = chats.find(c => c.id === selected)
+      const turns = active ? query('SELECT id,prompt,status,answer,created FROM turns WHERE chat=? ORDER BY created').all(active.id) : []
+      const mails = selected === 'inbox'
+        ? query('SELECT * FROM mails WHERE account=? ORDER BY created DESC LIMIT 100').all(account)
+        : query('SELECT m.* FROM mails m JOIN turns t ON m.turn=t.id WHERE m.account=? AND t.chat=? ORDER BY m.created').all(account, active?.id || '')
+      return { chats, turns, mails, synced: this.since(account) }
+    },
+  }
+}

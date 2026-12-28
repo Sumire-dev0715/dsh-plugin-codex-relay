@@ -1,0 +1,51 @@
+{
+  "name": "dsh-plugin-codex-relay",
+  "version": "0.5.0",
+  "private": true,
+  "type": "module",
+  "description": "Project-scoped DSH remote tools for Codex Cloud over Tailscale, with optional Dot conversations",
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./client": "./dist/client.js"
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "scripts",
+    "skills",
+    "docs",
+    "*.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  },
+  "engines": {
+    "node": "^24.22.3 || >=26.13.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build-ui.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "test:compat": "bash tests/compat.sh"
+  },
+  "dependencies": {
+    "playwright-core": "1.58.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

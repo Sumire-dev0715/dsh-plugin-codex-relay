@@ -1,0 +1,147 @@
+import { chromium } from 'playwright-core'
+import { spawn, execFileSync } from 'node:child_process'
+import { join, resolve } from 'node:path'
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs'
+import { setTimeout as pause } from 'node:timers/promises'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+
+const home = process.env.HOME
+assert.equal(process.env.DSH_HOME, join(home, 'dsh'))
+assert.ok(existsSync(join(home, '.disposable-remote-test')))
+const project = join(home, 'dot-project')
+const config = join(home, '.config/dsh-dot-bridge')
+mkdirSync(project, { recursive: true })
+mkdirSync(config, { recursive: true })
+writeFileSync(join(config, 'google.json'), JSON.stringify({
+  installed: { client_id: 'test', client_secret: 'fixture' },
+}))
+const remote = process.cwd()
+const ctl = (...args) => execFileSync(process.execPath, [join(remote, 'dist/ctl.js'), ...args], { stdio: 'pipe' })
+const proc = spawn('dsh', ['web', '--port', '3080', '--no-open'], {
+  cwd: project,
+  env: {
+    HOME: home, DSH_HOME: process.env.DSH_HOME, PATH: process.env.PATH,
+    USER: process.env.USER, LANG: 'C.UTF-8', SHELL: '/bin/bash',
+    NODE_OPTIONS: '--import=' + resolve('tests/dot-fixture.mjs'),
+  },
+  stdio: ['ignore', 'pipe', 'pipe'],
+})
+const closed = once(proc, 'exit')
+let startup = '', browser
+for (const stream of [proc.stdout, proc.stderr]) stream.on('data', c => {
+  if (startup.length < 40000) startup += String(c)
+})
+
+try {
+  let url
+  for (let i = 0; i < 60; i++) {
+    url = startup.match(/http:\/\/127.0.0.1:3080\/\?token=[^\s]+/)?.[0]
+    if (url) break
+    assert.equal(proc.exitCode, null, 'DSH failed to start')
+    await pause(1000)
+  }
+  assert.ok(url, 'DSH startup timed out')
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM, chromiumSandbox: true })
+  const page = await browser.newPage({ locale: 'zh-CN' })
+  page.setDefaultTimeout(15000)
+  await page.context().route('https://accounts.google.com/**', async route => {
+    const auth = new URL(route.request().url())
+    assert.equal(auth.searchParams.get('code_challenge_method'), 'S256')
+    const target = new URL(auth.searchParams.get('redirect_uri'))
+    assert.equal(target.hostname, '127.0.0.1')
+    target.searchParams.set('state', auth.searchParams.get('state'))
+    target.searchParams.set('code', 'fixture')
+    assert.ok((await fetch(target)).ok)
+    await route.fulfill({ body: 'fixture' })
+  })
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '账号菜单' }).waitFor()
+  const intro = page.getByText('继续', { exact: true }).last()
+  if (await intro.waitFor({ timeout: 4000 }).then(() => true, () => false)) await intro.click()
+  // First launch may open an additional welcome sheet above the sidebar.
+  const launcher = page.getByRole('button', { name: 'Dot 对话' })
+  await launcher.waitFor()
+  // A second sheet can appear after the button becomes actionable.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await launcher.click({ timeout: 2500 })
+      break
+    } catch (err) {
+      if (attempt >= 5 || err.name !== 'TimeoutError') throw err
+      const sheet = page.locator('[role="presentation"]:visible').filter({
+        has: page.locator('[class*="_mask"]:visible'),
+      }).last()
+      if (!await sheet.isVisible()) continue
+      const dismiss = sheet.getByRole('button', {
+        name: /^(继续|知道了|稍后|关闭|跳过|我知道了|暂不|稍后再说|下一步|完成)$/,
+      }).last()
+      if (await dismiss.isVisible()) await dismiss.click()
+      else if (attempt % 2 === 0) await page.keyboard.press('Escape')
+      else await sheet.locator('[class*="_mask"]:visible').last().click({ position: { x: 5, y: 5 } })
+    }
+  }
+  const box = page.locator('.dotbox')
+  const click = name => box.getByRole('button', { name, exact: true }).click()
+  const shot = async name => {
+    if (process.env.RELAY_SHOTS) await page.screenshot({ path: join(process.env.RELAY_SHOTS, name + '.png') })
+  }
+  await click('启用 Dot 对话')
+  assert.equal(await box.getByText('工具仓库').count(), 0)
+  await box.getByLabel('你的 Dot 邮箱').fill('test@dotmail.com')
+  await click('连接 Gmail')
+  await box.getByText('user@example.com', { exact: true }).waitFor()
+  await shot('setup')
+  await click('确认账号并保存')
+  await box.getByText('Gmail 已连接', { exact: true }).waitFor()
+  await click('＋ 新建对话')
+  await box.getByText('请先在远程工具中授权项目').waitFor()
+  await click('填入连接测试')
+  assert.match(await box.locator('textarea').inputValue(), /只检查远程连接/)
+  {
+    const key = readFileSync(join(home, '.config/dsh-remote-tools/access.key'), 'utf8').trim()
+    ctl('on', project, '--minutes=5', '--permission=read-only')
+    await box.locator('textarea').fill('测试任务')
+    await click('发送任务')
+    await box.getByText(/邮件已发出/).waitFor()
+    const view = await page.evaluate(async () => {
+      const rpc = async selected => (await fetch('/dot-bridge/control', {
+        method: 'POST', headers: { 'X-Dot-Bridge': '1', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ op: 'view', selected }),
+      })).json()
+      return rpc((await rpc()).chats[0].id)
+    })
+    const response = await fetch('http://127.0.0.1:18765/v1/reply', {
+      method: 'POST', headers: { authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: view.turns[0].id, text: '回传成功' }),
+    })
+    assert.equal(response.status, 200)
+    await box.getByText(/回传成功/).waitFor()
+    await click('检查来信')
+    await box.getByText(/Dot 已收到任务/).first().waitFor()
+    await shot('reply')
+    await page.setViewportSize({ width: 390, height: 760 })
+    await shot('mobile')
+    assert.ok(await box.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+    await click('Dot 收件箱')
+    await box.getByText(/Dot 已收到任务/).first().waitFor()
+    await click('连接设置')
+    await click('停用 Dot')
+    await box.getByRole('button', { name: '启用 Dot 对话' }).waitFor()
+    const disabled = await fetch('http://127.0.0.1:18765/v1/reply', {
+      method: 'POST', headers: { authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: view.turns[0].id, text: '回传成功' }),
+    })
+    assert.equal(disabled.status, 403)
+    console.log('Dot consent, delivery, mailbox, mobile and opt-out passed')
+  }
+} catch (err) {
+  throw Error(err.message.replace(/token=[^\s&]+/g, 'redacted').slice(0, 1100))
+} finally {
+  ctl('off')
+  await browser?.close()
+  if (proc.exitCode === null) proc.kill('SIGTERM')
+  const timer = setTimeout(() => proc.kill('SIGKILL'), 10000)
+  await closed
+  clearTimeout(timer)
+}
