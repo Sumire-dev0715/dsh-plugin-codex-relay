@@ -8,6 +8,14 @@
 2. 将下载的 JSON 放入 WSL 的 `~/.config/dsh-dot-bridge/google.json`。目录权限设为 700，文件权限设为 600。不要提交到仓库。
 3. 在侧栏点 **Dot 对话 → 连接设置 → Gmail 与 Dot**，启用 Dot 后点 **连接 Gmail**。选择 Dot 认可的 Google 账号，核对自动识别的邮箱，填写 Dot 邮箱和云环境，确认保存。
 
+## 记住 Gmail 登录
+
+在 **连接设置 → Gmail 与 Dot** 勾选 **记住我**。此选项默认关闭。已登录的账号可直接勾选，首次登录需要点 **确认账号并保存**。看到「已在本机加密保存授权」后，重启 DSH 再打开 Dot，插件会自动换取访问令牌，核对实际邮箱后恢复连接。远程项目仍需单独授权。
+
+- 取消勾选会清除本机保存的授权，本次登录继续有效。断开 Gmail、切换账号或停用 Dot 也会清除保存的授权。新账号需单独勾选。
+- 如果恢复时网络暂时不可用，保持面板打开，插件约 30 秒后会重试。Google 撤销授权或刷新令牌过期时需要重新登录。
+- Google OAuth 应用若使用外部用户类型且仍处于测试状态，Gmail 刷新令牌通常只有 7 天有效期。详见 [Google 的令牌到期说明](https://developers.google.com/identity/protocols/oauth2#expiration)。
+
 ## 选择聊天方式
 
 - **新聊天**　发出首条消息后，Dot 在指定环境创建 Codex 任务。每轮先[获取并校验客户端](CLOUD.md)，再检查授权，通过 Tailscale 回传结果。
@@ -63,5 +71,6 @@ Tailscale 附件暂存在本机内存，最长 1 小时，收到任务结果后�
 ## 隐私
 
 - Google 只读权限覆盖整个邮箱。插件只查询指定 Dot 的来信，按纯文本显示。任务正文会交给 Google、Dot 和 Codex。
-- 令牌只保留在内存。重启 DSH 后需重新连接。配置、对话和邮件在 `~/.config/dsh-dot-bridge/` 本机明文保存。
+- 访问令牌只保留在内存。勾选「记住我」后，插件将刷新令牌与邮箱地址加密保存在 `~/.config/dsh-dot-bridge/gmail.session`，密钥单独保存在 `~/.local/state/dsh-codex-relay/gmail.key`。请仅在可信设备上开启，避免将这两个文件一起备份或分享。
+- 配置、对话和邮件在 `~/.config/dsh-dot-bridge/` 本机明文保存。
 - 停用 Dot 会断开 Gmail 并停止回传，历史仍保留。需要时从 [Google 账号](https://myaccount.google.com/connections) 撤销授权。

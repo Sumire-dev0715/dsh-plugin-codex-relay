@@ -1,6 +1,6 @@
 // The build checks both the pinned tag and the packaged Python client's hash.
 export const repository = 'Sumire-dev0715/dsh-plugin-codex-relay'
-export const tag = 'v0.8.1'
+export const tag = 'v0.8.2'
 export const digest = 'a428a3a76a90bb16c0a48c2c9b9d1f5f8001e7268446ea1c631c7ddd483cfa62'
 export const file = 'skills/dsh-remote-tools/client.py'
 export const download = `https://raw.githubusercontent.com/${repository}/refs/tags/${tag}/${file}`

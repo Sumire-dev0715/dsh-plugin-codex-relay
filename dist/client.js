@@ -130,7 +130,7 @@ var React3 = __toESM(require("react"), 1);
 
 // src/cloud.js
 var repository = "Sumire-dev0715/dsh-plugin-codex-relay";
-var tag = "v0.8.1";
+var tag = "v0.8.2";
 var digest = "a428a3a76a90bb16c0a48c2c9b9d1f5f8001e7268446ea1c631c7ddd483cfa62";
 var file = "skills/dsh-remote-tools/client.py";
 var download = `https://raw.githubusercontent.com/${repository}/refs/tags/${tag}/${file}`;
@@ -811,7 +811,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
     if (!query) return true;
     return (s.title + " " + s.model + " " + s.id).toLowerCase().includes(query);
   });
-  return /* @__PURE__ */ React6.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React6.createElement("style", null, css), /* @__PURE__ */ React6.createElement("header", null, /* @__PURE__ */ React6.createElement("h2", null, "项目连接"), /* @__PURE__ */ React6.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React6.createElement("small", null, "DSH Codex Relay · ", "0.8.1", "　仅限已认证的私有连接"), /* @__PURE__ */ React6.createElement(Guide, null), a && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React6.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React6.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement(
+  return /* @__PURE__ */ React6.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React6.createElement("style", null, css), /* @__PURE__ */ React6.createElement("header", null, /* @__PURE__ */ React6.createElement("h2", null, "项目连接"), /* @__PURE__ */ React6.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React6.createElement("small", null, "DSH Codex Relay · ", "0.8.2", "　仅限已认证的私有连接"), /* @__PURE__ */ React6.createElement(Guide, null), a && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React6.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React6.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement(
     "button",
     {
       className: "stop",
@@ -1575,6 +1575,8 @@ var css2 = `
       .dotbox .switcher{display:flex;gap:6px;margin:14px 22px 0;border-bottom:1px solid var(--line)}
       .dotbox .switcher button{border:none;border-radius:0;padding:8px 12px;border-bottom:2px solid transparent;opacity:.75}
       .dotbox .switcher [aria-pressed=true]{opacity:1;font-weight:600;border-bottom-color:#6484ff}
+      .dotbox .setup .remember-gmail{display:flex;align-items:center;gap:8px;margin:18px 0 4px;cursor:pointer;width:fit-content}
+      .dotbox .remember-gmail input{width:16px;height:16px;margin:0;accent-color:#4975ee;cursor:pointer}
       .dotbox .setup{max-width:640px;margin:auto}
       .dotbox .intro{max-width:440px;margin:auto;padding:28px}
       .dotbox .setup p,.dotbox .intro p{margin:12px 0;opacity:.8}
@@ -1624,11 +1626,27 @@ async function api2(op, args = {}) {
   return value;
 }
 function MailSettings({ state, run, busy }) {
-  const { config, identity, waiting } = state;
+  const { config, identity, waiting, restoring, savedGmail } = state;
+  const [checked, setChecked] = React10.useState(!!state.rememberGmail);
+  React10.useEffect(() => setChecked(!!state.rememberGmail), [identity, state.rememberGmail]);
+  async function changeRemember(enabled) {
+    setChecked(enabled);
+    if (!identity && !savedGmail) return;
+    const result = identity ? await run("rememberGmail", { enabled }) : await run("disconnect");
+    if (!result) setChecked(!!state.rememberGmail);
+  }
   const [dot, setDot] = React10.useState(config?.dot || "");
   const [env, setEnv] = React10.useState(config?.env || "pod");
   const saved = state.connected && config.dot === dot.trim() && config.env === env.trim();
-  return /* @__PURE__ */ React10.createElement("div", { className: "setup" }, /* @__PURE__ */ React10.createElement("h3", null, "Dot 邮箱"), /* @__PURE__ */ React10.createElement("b", null, "Google 账号"), /* @__PURE__ */ React10.createElement("p", null, identity || config?.sender || "请使用注册 OpenAI 的 Google 账号登录。"), /* @__PURE__ */ React10.createElement("small", null, "授权范围包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。令牌保留在内存中，重启后需要重新连接。"), /* @__PURE__ */ React10.createElement("div", { className: "inline" }, identity || waiting ? /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("disconnect") }, waiting ? "取消登录" : "断开 Gmail") : /* @__PURE__ */ React10.createElement("button", { className: "primary", disabled: busy, onClick: () => run("login") }, "连接 Gmail"), config && !waiting && /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("login", { switchAccount: true }) }, "切换账号")), !identity && /* @__PURE__ */ React10.createElement("p", null, "首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。"), /* @__PURE__ */ React10.createElement("label", null, "你的 Dot 邮箱", /* @__PURE__ */ React10.createElement("input", { value: dot, placeholder: "…@dotmail.com", onChange: (e) => setDot(e.target.value) })), /* @__PURE__ */ React10.createElement("label", null, "Codex 云环境", /* @__PURE__ */ React10.createElement("input", { value: env, onChange: (e) => setEnv(e.target.value) })), /* @__PURE__ */ React10.createElement("div", { className: "inline" }, /* @__PURE__ */ React10.createElement(
+  return /* @__PURE__ */ React10.createElement("div", { className: "setup" }, /* @__PURE__ */ React10.createElement("h3", null, "Dot 邮箱"), /* @__PURE__ */ React10.createElement("b", null, "Google 账号"), /* @__PURE__ */ React10.createElement("p", null, identity || config?.sender || "请使用注册 OpenAI 的 Google 账号登录。"), /* @__PURE__ */ React10.createElement("small", null, "Google 授权包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。"), /* @__PURE__ */ React10.createElement("label", { className: "remember-gmail" }, /* @__PURE__ */ React10.createElement(
+    "input",
+    {
+      type: "checkbox",
+      checked,
+      disabled: busy || waiting,
+      onChange: (e) => changeRemember(e.target.checked)
+    }
+  ), "记住我"), /* @__PURE__ */ React10.createElement("small", null, restoring ? "正在恢复 Gmail 连接…" : savedGmail ? "已在本机加密保存授权。取消勾选会清除保存的授权。" : checked ? "确认账号后会在本机加密保存刷新令牌。请仅在可信设备上使用。" : "勾选后，重启 DSH 再打开 Dot 时会自动连接 Gmail。"), /* @__PURE__ */ React10.createElement("div", { className: "inline" }, identity || waiting || restoring ? /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("disconnect") }, waiting ? "取消登录" : restoring ? "取消恢复并忘记账号" : "断开 Gmail") : /* @__PURE__ */ React10.createElement("button", { className: "primary", disabled: busy, onClick: () => run("login", { rememberGmail: checked }) }, "连接 Gmail"), config && !waiting && !restoring && /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("login", { switchAccount: true }) }, "切换账号")), !identity && !savedGmail && /* @__PURE__ */ React10.createElement("p", null, "首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。"), /* @__PURE__ */ React10.createElement("label", null, "你的 Dot 邮箱", /* @__PURE__ */ React10.createElement("input", { value: dot, placeholder: "…@dotmail.com", onChange: (e) => setDot(e.target.value) })), /* @__PURE__ */ React10.createElement("label", null, "Codex 云环境", /* @__PURE__ */ React10.createElement("input", { value: env, onChange: (e) => setEnv(e.target.value) })), /* @__PURE__ */ React10.createElement("div", { className: "inline" }, /* @__PURE__ */ React10.createElement(
     "button",
     {
       className: "primary",
@@ -1636,7 +1654,7 @@ function MailSettings({ state, run, busy }) {
       onClick: () => run("save", { config: { sender: identity, dot: dot.trim(), env: env.trim() } })
     },
     saved ? "设置已保存" : "确认账号并保存"
-  ), /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("toggle", { enabled: false }) }, "停用 Dot")), /* @__PURE__ */ React10.createElement("small", null, "停用后断开 Gmail 并停止接收回传。本机历史会保留。"));
+  ), /* @__PURE__ */ React10.createElement("button", { disabled: busy, onClick: () => run("toggle", { enabled: false }) }, "停用 Dot")), /* @__PURE__ */ React10.createElement("small", null, "断开 Gmail、切换账号或停用 Dot 会清除已保存的授权。停用后停止回传，本机历史保留。"));
 }
 function Connections({ state, run, busy, renderFactorySlot, picking, setPicking }) {
   const [remote, choose] = React10.useState(!state.enabled || state.connected);
@@ -1674,7 +1692,7 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
   React10.useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight;
   }, [last?.id, last?.answer]);
-  const blocked = !state.connected ? "请在连接设置中确认 Google 账号和 Dot 邮箱" : !state.scope ? "请先在「连接设置 → 远程工具」中授权项目" : chat && chat.project !== state.scope.root ? "请切回原项目 " + chat.project : selected && !chat ? "请重新选择对话" : "";
+  const blocked = state.restoring ? "正在恢复 Gmail 连接…" : !state.connected ? "请在连接设置中确认 Google 账号和 Dot 邮箱" : !state.scope ? "请先在「连接设置 → 远程工具」中授权项目" : chat && chat.project !== state.scope.root ? "请切回原项目 " + chat.project : selected && !chat ? "请重新选择对话" : "";
   const needsTask = chat && (!chat.task || !!chat.review);
   async function submit() {
     const result = await run("send", {
@@ -1788,7 +1806,7 @@ function Dialog({ close, renderFactorySlot }) {
   const problem = warning || state?.error || viewError;
   const mailIssue = state?.connected && mail.error;
   const mailHint = mailIssue ? mail.error + "。将自动重试，点击可立即检查来信。" : "检查来信";
-  const connection = mailIssue ? /重新连接|授权已失效/.test(mail.error) ? "请重连 Gmail" : "收信延迟" : state?.connected ? "Gmail 已连接" : state?.waiting ? "等待 Google 授权" : state?.identity ? "请确认账号" : "Gmail 未连接";
+  const connection = mailIssue ? /重新连接|授权已失效/.test(mail.error) ? "请重连 Gmail" : "收信延迟" : state?.restoring ? "正在恢复 Gmail…" : state?.connected ? "Gmail 已连接" : state?.waiting ? "等待 Google 授权" : state?.identity ? "请确认账号" : "Gmail 未连接";
   return /* @__PURE__ */ React10.createElement("dialog", { ref: dialog, className: "dotbox", onCancel: (event) => {
     if (menu) {
       event.preventDefault();

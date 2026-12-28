@@ -18,22 +18,29 @@ writeFileSync(join(config, 'google.json'), JSON.stringify({
 }))
 const remote = process.cwd()
 const ctl = (...args) => execFileSync(process.execPath, [join(remote, 'dist/ctl.js'), ...args], { stdio: 'pipe' })
-const proc = spawn('dsh', ['web', '--port', '3080', '--no-open'], {
-  cwd: project,
-  env: {
-    HOME: home, DSH_HOME: process.env.DSH_HOME, PATH: process.env.PATH,
-    USER: process.env.USER, LANG: 'C.UTF-8', SHELL: '/bin/bash',
-    NODE_OPTIONS: '--import=' + resolve('tests/dot-fixture.mjs'),
-  },
-  stdio: ['ignore', 'pipe', 'pipe'],
-})
-const closed = once(proc, 'exit')
-let startup = '', browser
-for (const stream of [proc.stdout, proc.stderr]) stream.on('data', c => {
-  if (startup.length < 40000) startup += String(c)
-})
-
-try {
+let proc, closed, browser
+async function stop() {
+  if (proc.exitCode === null) proc.kill('SIGTERM')
+  const timer = setTimeout(() => proc.kill('SIGKILL'), 10000)
+  await closed
+  clearTimeout(timer)
+  proc = undefined
+}
+async function start() {
+  proc = spawn('dsh', ['web', '--port', '3080', '--no-open'], {
+    cwd: project,
+    env: {
+      HOME: home, DSH_HOME: process.env.DSH_HOME, PATH: process.env.PATH,
+      USER: process.env.USER, LANG: 'C.UTF-8', SHELL: '/bin/bash',
+      NODE_OPTIONS: '--import=' + resolve('tests/dot-fixture.mjs'),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  closed = once(proc, 'exit')
+  let startup = ''
+  for (const stream of [proc.stdout, proc.stderr]) stream.on('data', c => {
+    if (startup.length < 40000) startup += String(c)
+  })
   let url
   for (let i = 0; i < 60; i++) {
     url = startup.match(/http:\/\/127.0.0.1:3080\/\?token=[^\s]+/)?.[0]
@@ -42,10 +49,17 @@ try {
     await pause(1000)
   }
   assert.ok(url, 'DSH startup timed out')
+  return url
+}
+
+try {
+  const url = await start()
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM, chromiumSandbox: true })
   const page = await browser.newPage({ locale: 'zh-CN', colorScheme: 'dark' })
   page.setDefaultTimeout(15000)
+  let consents = 0
   await page.context().route('https://accounts.google.com/**', async route => {
+    consents++
     const auth = new URL(route.request().url())
     assert.equal(auth.searchParams.get('code_challenge_method'), 'S256')
     const target = new URL(auth.searchParams.get('redirect_uri'))
@@ -55,32 +69,35 @@ try {
     assert.ok((await fetch(target)).ok)
     await route.fulfill({ body: 'fixture' })
   })
-  await page.goto(url, { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: '账号菜单' }).waitFor()
-  const intro = page.getByText('继续', { exact: true }).last()
-  if (await intro.waitFor({ timeout: 4000 }).then(() => true, () => false)) await intro.click()
-  // First launch may open an additional welcome sheet above the sidebar.
   const launcher = page.getByRole('button', { name: 'Dot 对话' })
-  await launcher.waitFor()
-  // A second sheet can appear after the button becomes actionable.
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await launcher.click({ timeout: 2500 })
-      break
-    } catch (err) {
-      if (attempt >= 5 || err.name !== 'TimeoutError') throw err
-      const sheet = page.locator('[role="presentation"]:visible').filter({
-        has: page.locator('[class*="_mask"]:visible'),
-      }).last()
-      if (!await sheet.isVisible()) continue
-      const dismiss = sheet.getByRole('button', {
-        name: /^(继续|知道了|稍后|关闭|跳过|我知道了|暂不|稍后再说|下一步|完成)$/,
-      }).last()
-      if (await dismiss.isVisible()) await dismiss.click()
-      else if (attempt % 2 === 0) await page.keyboard.press('Escape')
-      else await sheet.locator('[class*="_mask"]:visible').last().click({ position: { x: 5, y: 5 } })
+  async function openDot(url) {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: '账号菜单' }).waitFor()
+    const intro = page.getByText('继续', { exact: true }).last()
+    if (await intro.waitFor({ timeout: 4000 }).then(() => true, () => false)) await intro.click()
+    // First launch may open an additional welcome sheet above the sidebar.
+    await launcher.waitFor()
+    // A second sheet can appear after the button becomes actionable.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await launcher.click({ timeout: 2500 })
+        break
+      } catch (err) {
+        if (attempt >= 5 || err.name !== 'TimeoutError') throw err
+        const sheet = page.locator('[role="presentation"]:visible').filter({
+          has: page.locator('[class*="_mask"]:visible'),
+        }).last()
+        if (!await sheet.isVisible()) continue
+        const dismiss = sheet.getByRole('button', {
+          name: /^(继续|知道了|稍后|关闭|跳过|我知道了|暂不|稍后再说|下一步|完成)$/,
+        }).last()
+        if (await dismiss.isVisible()) await dismiss.click()
+        else if (attempt % 2 === 0) await page.keyboard.press('Escape')
+        else await sheet.locator('[class*="_mask"]:visible').last().click({ position: { x: 5, y: 5 } })
+      }
     }
   }
+  await openDot(url)
   const box = page.locator('.dotbox')
   const click = name => box.getByRole('button', { name, exact: true }).click()
   const shot = async name => {
@@ -100,11 +117,32 @@ try {
   await box.getByText('项目授权').waitFor()
   await click('Gmail 与 Dot')
   assert.equal(await box.getByLabel('你的 Dot 邮箱').inputValue(), 'test@dotmail.com')
+  const rememberGmail = box.getByRole('checkbox', { name: '记住我' })
+  const savedToken = join(config, 'gmail.session')
+  assert.equal(await rememberGmail.isChecked(), false)
+  await rememberGmail.check()
   await click('连接 Gmail')
   await box.getByText('user@example.com', { exact: true }).waitFor()
+  assert.equal(existsSync(savedToken), false)
   await shot('setup')
   await click('确认账号并保存')
   await box.getByText('Gmail 已连接', { exact: true }).waitFor()
+  await box.getByText(/已在本机加密保存授权/).waitFor()
+  assert.ok(existsSync(savedToken))
+  await shot('remember')
+  await rememberGmail.uncheck()
+  await box.getByText(/勾选后，重启 DSH/).waitFor()
+  assert.equal(existsSync(savedToken), false)
+  await rememberGmail.check()
+  await box.getByText(/已在本机加密保存授权/).waitFor()
+  assert.ok(existsSync(savedToken))
+  // Restart the actual DSH process with the same disposable home.
+  await page.goto('about:blank')
+  await stop()
+  await openDot(await start())
+  await box.getByText('Gmail 已连接', { exact: true }).waitFor()
+  assert.equal(consents, 1)
+  console.log('Gmail automatic restore after DSH restart passed')
   await click('Dot')
   await box.getByLabel('给 Dot 发邮件').fill('给 Dot 的问候')
   await box.getByLabel('给 Dot 发邮件').press('Enter')
@@ -383,6 +421,7 @@ try {
     await click('Gmail 与 Dot')
     await click('停用 Dot')
     await box.getByRole('button', { name: '启用 Dot 对话' }).waitFor()
+    assert.equal(existsSync(savedToken), false)
     const disabled = await fetch('http://127.0.0.1:18765/v1/reply', {
       method: 'POST', headers: { authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: view.turns[0].id, text: '回传成功' }),
@@ -396,8 +435,5 @@ try {
 } finally {
   ctl('off')
   await browser?.close()
-  if (proc.exitCode === null) proc.kill('SIGTERM')
-  const timer = setTimeout(() => proc.kill('SIGKILL'), 10000)
-  await closed
-  clearTimeout(timer)
+  if (proc) await stop()
 }

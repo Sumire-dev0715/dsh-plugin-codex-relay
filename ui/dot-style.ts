@@ -107,6 +107,8 @@ export const css = `
       .dotbox .switcher{display:flex;gap:6px;margin:14px 22px 0;border-bottom:1px solid var(--line)}
       .dotbox .switcher button{border:none;border-radius:0;padding:8px 12px;border-bottom:2px solid transparent;opacity:.75}
       .dotbox .switcher [aria-pressed=true]{opacity:1;font-weight:600;border-bottom-color:#6484ff}
+      .dotbox .setup .remember-gmail{display:flex;align-items:center;gap:8px;margin:18px 0 4px;cursor:pointer;width:fit-content}
+      .dotbox .remember-gmail input{width:16px;height:16px;margin:0;accent-color:#4975ee;cursor:pointer}
       .dotbox .setup{max-width:640px;margin:auto}
       .dotbox .intro{max-width:440px;margin:auto;padding:28px}
       .dotbox .setup p,.dotbox .intro p{margin:12px 0;opacity:.8}

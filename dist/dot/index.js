@@ -47,11 +47,14 @@ export function bridge(dir, current, gmail) {
     async function control(data) {
         const scope = data.op === 'direct' ? null : current();
         const key = account();
-        if (data.op === 'view')
+        if (data.op === 'view') {
+            void gmail.restore?.(config?.sender);
+            const status = gmail.status();
             return {
-                config, scope, ...gmail.status(),
-                connected: !!config && config.sender === gmail.status().identity, ...db.view(key, data.selected || ''),
+                config, scope, ...status,
+                connected: !!config && config.sender === status.identity, ...db.view(key, data.selected || ''),
             };
+        }
         if (['remember', 'renameChat', 'deleteChat', 'move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
             ensure(config && JSON.stringify(settings(data.config || {})) === key, '设置已变化，请重新选择聊天');
             if (data.op === 'deleteChat') {
@@ -100,6 +103,10 @@ export function bridge(dir, current, gmail) {
                 sending = false;
             }
         }
+        if (data.op === 'rememberGmail') {
+            gmail.setRemember(data.enabled, config?.sender);
+            return {};
+        }
         ensure(!sending && !syncing, '请等待本次收发结束');
         if (data.op === 'save') {
             const identity = gmail.status().identity;
@@ -111,9 +118,18 @@ export function bridge(dir, current, gmail) {
             if (JSON.stringify(next) !== key)
                 transfers.clear();
             config = next;
+            if (gmail.status().rememberGmail && !gmail.status().savedGmail) {
+                try {
+                    gmail.setRemember(true, next.sender);
+                }
+                catch (err) {
+                    gmail.setRemember(false);
+                    return { warning: err.message };
+                }
+            }
         }
         else if (data.op === 'login') {
-            return { url: await gmail.login(data.switchAccount ? undefined : config?.sender) };
+            return { url: await gmail.login(data.switchAccount ? undefined : config?.sender, data.rememberGmail === true) };
         }
         else if (data.op === 'disconnect')
             gmail.disconnect();
@@ -133,7 +149,14 @@ export function bridge(dir, current, gmail) {
             },
         },
         idle: () => !sending && !syncing,
-        close() { transfers.clear(); gmail.disconnect(); db.close(); },
+        close(forget = false) {
+            if (forget || !gmail.close)
+                gmail.disconnect();
+            else
+                gmail.close();
+            transfers.clear();
+            db.close();
+        },
     };
 }
 export function mountDot(ctx, current) {
@@ -159,7 +182,10 @@ export function mountDot(ctx, current) {
             prepare();
             if (!data.enabled) {
                 ensure(!app || app.idle(), '请等待本次收发结束');
-                app?.close();
+                if (app)
+                    app.close(true);
+                else
+                    google(join(dir, 'google.json')).disconnect();
                 app = undefined;
             }
             writeFileSync(flag, data.enabled ? '1' : '0', { mode: 0o600 });

@@ -24,7 +24,15 @@ async function api(op, args = {}) {
 }
 
 function MailSettings({ state, run, busy }) {
-  const { config, identity, waiting } = state
+  const { config, identity, waiting, restoring, savedGmail } = state
+  const [checked, setChecked] = React.useState(!!state.rememberGmail)
+  React.useEffect(() => setChecked(!!state.rememberGmail), [identity, state.rememberGmail])
+  async function changeRemember(enabled) {
+    setChecked(enabled)
+    if (!identity && !savedGmail) return
+    const result = identity ? await run('rememberGmail', { enabled }) : await run('disconnect')
+    if (!result) setChecked(!!state.rememberGmail)
+  }
   const [dot, setDot] = React.useState(config?.dot || '')
   const [env, setEnv] = React.useState(config?.env || 'pod')
   const saved = state.connected && config.dot === dot.trim() && config.env === env.trim()
@@ -32,14 +40,23 @@ function MailSettings({ state, run, busy }) {
     <h3>Dot 邮箱</h3>
     <b>Google 账号</b>
     <p>{identity || config?.sender || '请使用注册 OpenAI 的 Google 账号登录。'}</p>
-    <small>授权范围包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。令牌保留在内存中，重启后需要重新连接。</small>
+    <small>Google 授权包括读取整个邮箱和发信。插件只查询指定 Dot 的来信。</small>
+    <label className="remember-gmail">
+      <input type="checkbox" checked={checked} disabled={busy || waiting}
+        onChange={e => changeRemember(e.target.checked)}/>
+      记住我
+    </label>
+    <small>{restoring ? '正在恢复 Gmail 连接…'
+      : savedGmail ? '已在本机加密保存授权。取消勾选会清除保存的授权。'
+      : checked ? '确认账号后会在本机加密保存刷新令牌。请仅在可信设备上使用。'
+      : '勾选后，重启 DSH 再打开 Dot 时会自动连接 Gmail。'}</small>
     <div className="inline">
-      {identity || waiting
-        ? <button disabled={busy} onClick={() => run('disconnect')}>{waiting ? '取消登录' : '断开 Gmail'}</button>
-        : <button className="primary" disabled={busy} onClick={() => run('login')}>连接 Gmail</button>}
-      {config && !waiting && <button disabled={busy} onClick={() => run('login', { switchAccount: true })}>切换账号</button>}
+      {identity || waiting || restoring
+        ? <button disabled={busy} onClick={() => run('disconnect')}>{waiting ? '取消登录' : restoring ? '取消恢复并忘记账号' : '断开 Gmail'}</button>
+        : <button className="primary" disabled={busy} onClick={() => run('login', { rememberGmail: checked })}>连接 Gmail</button>}
+      {config && !waiting && !restoring && <button disabled={busy} onClick={() => run('login', { switchAccount: true })}>切换账号</button>}
     </div>
-    {!identity && <p>首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。</p>}
+    {!identity && !savedGmail && <p>首次登录前，请将 Google 桌面应用的凭据文件保存为 ~/.config/dsh-dot-bridge/google.json。</p>}
     <label>你的 Dot 邮箱<input value={dot} placeholder="…@dotmail.com" onChange={e => setDot(e.target.value)} /></label>
     <label>Codex 云环境<input value={env} onChange={e => setEnv(e.target.value)} /></label>
     <div className="inline">
@@ -49,7 +66,7 @@ function MailSettings({ state, run, busy }) {
       </button>
       <button disabled={busy} onClick={() => run('toggle', { enabled: false })}>停用 Dot</button>
     </div>
-    <small>停用后断开 Gmail 并停止接收回传。本机历史会保留。</small>
+    <small>断开 Gmail、切换账号或停用 Dot 会清除已保存的授权。停用后停止回传，本机历史保留。</small>
   </div>
 }
 
@@ -132,7 +149,8 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
   React.useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight
   }, [last?.id, last?.answer])
-  const blocked = !state.connected ? '请在连接设置中确认 Google 账号和 Dot 邮箱'
+  const blocked = state.restoring ? '正在恢复 Gmail 连接…'
+    : !state.connected ? '请在连接设置中确认 Google 账号和 Dot 邮箱'
     : !state.scope ? '请先在「连接设置 → 远程工具」中授权项目'
     : chat && chat.project !== state.scope.root ? '请切回原项目 ' + chat.project
     : selected && !chat ? '请重新选择对话' : ''
@@ -256,7 +274,7 @@ function Dialog({ close, renderFactorySlot }) {
   const mailIssue = state?.connected && mail.error
   const mailHint = mailIssue ? mail.error + '。将自动重试，点击可立即检查来信。' : '检查来信'
   const connection = mailIssue ? (/重新连接|授权已失效/.test(mail.error) ? '请重连 Gmail' : '收信延迟')
-    : state?.connected ? 'Gmail 已连接' : state?.waiting ? '等待 Google 授权' : state?.identity ? '请确认账号' : 'Gmail 未连接'
+    : state?.restoring ? '正在恢复 Gmail…' : state?.connected ? 'Gmail 已连接' : state?.waiting ? '等待 Google 授权' : state?.identity ? '请确认账号' : 'Gmail 未连接'
   return <dialog ref={dialog} className="dotbox" onCancel={event => {
     if (menu) { event.preventDefault(); showMenu(false) }
     else close()

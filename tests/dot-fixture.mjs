@@ -15,9 +15,13 @@ const footer = '\n\n---\n由 ChatGPT 中的个人助理 dot 发送。\n\nOn Mond
 globalThis.fetch = async (input, options) => {
   const url = new URL(input.url || input)
   if (url.host === 'oauth2.googleapis.com') {
+    if (options.body.get('grant_type') === 'refresh_token') {
+      assert.equal(options.body.get('refresh_token'), 'fixture-refresh')
+      return Response.json({ access_token: 'fixture', expires_in: 3600 })
+    }
     assert.equal(options.body.get('code'), 'fixture')
     assert.ok(options.body.get('code_verifier'))
-    return Response.json({ access_token: 'fixture', expires_in: 3600 })
+    return Response.json({ access_token: 'fixture', refresh_token: 'fixture-refresh', expires_in: 3600 })
   }
   if (url.host !== 'gmail.googleapis.com') return original(input, options)
   assert.equal(options.headers.Authorization, 'Bearer fixture')
