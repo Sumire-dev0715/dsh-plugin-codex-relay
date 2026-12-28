@@ -18,7 +18,22 @@ export const css = `
       .dotbox nav svg{flex:none}
       .dotbox nav [aria-current=page]{background:color-mix(in srgb,currentColor 11%,transparent)}
       .dotbox .sortbar{display:flex;align-items:center;justify-content:space-between;padding-left:12px;margin-top:20px;opacity:.72;font-size:13px}
-      .dotbox .sortbar button{width:auto;min-height:30px}
+      .dotbox .sortbar span{flex:1}
+      .dotbox .sortbar button,.dotbox nav .more{width:32px;min-height:32px;padding:7px;justify-content:center}
+      .dotbox .nav-row{display:flex;align-items:center;min-width:0;border-radius:9px}
+      .dotbox .nav-row button:first-child{min-width:0;flex:1;min-height:36px}
+      .dotbox .nav-row small{opacity:.6}
+      .dotbox .members{margin:1px 0 6px 20px;padding-left:6px;border-left:1px solid var(--line)}
+      .dotbox .members button:first-child{padding:7px 8px}
+      .dotbox .members .nav-row:has([aria-current]){background:color-mix(in srgb,currentColor 10%,transparent)}
+      .dotbox .members [aria-current=page]{background:transparent}
+      .dotbox nav .more{opacity:.7}
+      @media(hover:hover) and (min-width:681px){.dotbox .nav-row:not(:hover):not(:focus-within):not(:has([aria-current])) .more{opacity:0}}
+      .dotbox .organizer{display:grid;gap:8px;padding:10px;margin:4px;background:var(--fill);border-radius:12px;font-size:13px}
+      .dotbox .organizer>div{display:flex;gap:4px;justify-content:flex-end}
+      .dotbox .organizer button{width:auto;min-height:32px;padding:5px 9px}
+      .dotbox .organizer .remove{color:light-dark(#b82722,#ff998d);margin-right:auto}
+      .dotbox .organizer option{background:Canvas;color:CanvasText}
       .dotbox .recents{overflow:auto;flex:1;min-height:55px}
       .dotbox .settings-link{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
       .dotbox>header .menu,.dotbox .scrim{display:none}
@@ -50,6 +65,12 @@ export const css = `
       .dotbox .welcome p{opacity:.7;margin:0 0 22px}
       .dotbox .welcome button{border-radius:24px;padding:8px 18px}
       .dotbox .user{background:var(--fill);border-radius:18px;padding:10px 16px;margin-left:auto;width:fit-content;max-width:86%}
+      .dotbox .binding{font-size:13px;padding:8px 10px;margin:0 0 8px;overflow:auto;max-height:30vh}
+      .dotbox .binding summary{cursor:pointer}
+      .dotbox .binding small{margin:5px 0}
+      .dotbox .binding>div{display:flex;gap:6px}
+      .dotbox .binding input{min-width:0}
+      .dotbox .binding button{flex:none}
       .dotbox .chat>footer{background:light-dark(#fff,#292929);border:1px solid var(--line);border-radius:24px;padding:10px 12px;box-shadow:0 3px 14px #0000000a;gap:6px}
       .dotbox .chat>footer textarea{background:none;border:none;padding:6px;min-height:50px;max-height:25vh;resize:vertical;font-size:15px}
       .dotbox .chat>footer textarea:focus{outline:none}

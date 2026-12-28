@@ -21,6 +21,8 @@ git merge --ff-only origin/main
 bash scripts/install.sh
 ```
 
+升级到 0.7 时，原聊天归入默认文件夹。插件会从本机历史来信识别任务 ID，缺失或有冲突时需[手动确认](docs/DOT.md)。升级不会补发邮件。
+
 重启 DSH，重新授权项目并按需连接 Gmail。0.6 起由 Codex 按任务获取客户端，已有云环境无需再追加或更新 Relay 安装片段。
 
 ## 回退或卸载

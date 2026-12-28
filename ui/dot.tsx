@@ -97,7 +97,7 @@ function Options({ chat, draft, edit, busy }) {
     edit({ model, effort: draft.effort === 'Persistent' && !isAstra(model) ? '' : draft.effort })
   }
   return <details className="options">
-    <summary>{label ? '请求 ' + label : '模型与推理'}{chat && (draft.target ? ' · 续接 ' + draft.target.slice(0, 32) : ' · 继续当前任务')}</summary>
+    <summary>{label ? '请求 ' + label : '模型与推理'}{chat?.task ? ' · 已绑定' : draft.existingTask ? ' · 关联已有任务' : ''}</summary>
     <div className="preferences">
       <label>模型<input aria-label="模型" list="dot-models" placeholder="不指定，可输入模型名称" maxLength={64} disabled={busy}
         value={draft.model} onChange={e => updateModel(e.target.value)} /></label>
@@ -108,11 +108,29 @@ function Options({ chat, draft, edit, busy }) {
       </select></label>
     </div>
     <small>仅通过邮件请 Dot 设置。本对话沿用上次选择，实际设置以 Dot 确认为准。</small>
-    {chat && <label>续接目标
-      <input disabled={busy} value={draft.target} placeholder="任务 ID、名称或链接，留空沿用原任务名"
-        onChange={e => edit({ target: e.target.value })} />
-      <small>原任务名　DSH-{chat.id}</small>
+    {!chat && <label>关联已有任务（可选）
+      <input disabled={busy} value={draft.existingTask} placeholder="填入 Codex 任务 ID 或链接，留空新建"
+        onChange={e => edit({ existingTask: e.target.value })} />
     </label>}
+    {chat?.task && <small>Codex 任务 ID　{chat.task}</small>}
+  </details>
+}
+
+function Binding({ chat, state, run, busy }) {
+  const [task, change] = React.useState(chat.task || '')
+  const pending = !chat.review && state.turns[0]?.status === 'sent' && !state.mails.length
+  return <details className="binding">
+    <summary>{pending ? '正在建立对话，等待 Dot 返回任务 ID' : chat.task ? '任务 ID 存在冲突' : '缺少明确的任务 ID'} · 手动确认</summary>
+    <small>{chat.task ? '来信与已绑定的任务不一致。请核对原 ID，确认后继续。'
+      : chat.review ? '请核对历史任务，输入原任务 ID 或链接。绑定后无法更换。'
+      : '可先写追问。收到明确的任务 ID 后即可发送，也可核对来信后手动绑定。绑定后无法更换。'}</small>
+    <div>
+      <input aria-label="Codex 任务 ID 或链接" placeholder="Codex 任务 ID 或链接" value={task}
+        readOnly={!!chat.task} onChange={e => change(e.target.value)} />
+      <button disabled={!task.trim() || busy} onClick={() => run('bind', { chatId: chat.id, task, config: state.config })}>
+        {chat.task ? '确认原任务' : '确认绑定'}
+      </button>
+    </div>
   </details>
 }
 
@@ -136,7 +154,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
   const chat = state.chats.find(c => c.id === selected)
   const last = state.turns.at(-1)
   const [draft, setDraft] = React.useState(() => drafts.get(selected) || {
-    text: '', target: chat?.target || '', model: last?.model || '', effort: normalizeEffort(last?.effort) || '',
+    text: '', existingTask: '', model: last?.model || '', effort: normalizeEffort(last?.effort) || '',
   })
   function edit(update) {
     const next = { ...draft, ...update, id: crypto.randomUUID().replaceAll('-', '') }
@@ -156,31 +174,33 @@ function Conversation({ state, selected, run, busy, drafts }) {
     : !state.scope ? '请先在「连接设置 → 远程工具」中授权项目'
     : chat && chat.project !== state.scope.root ? '请切回原项目 ' + chat.project
     : selected && !chat ? '请重新选择对话' : ''
+  const needsTask = chat && (!chat.task || !!chat.review)
   async function submit() {
     const result = await run('send', {
-      prompt: draft.text, target: draft.target, id: draft.id, grant: state.scope.id,
+      prompt: draft.text, existingTask: draft.existingTask.trim(), id: draft.id, grant: state.scope.id,
       chatId: selected, config: state.config, model: draft.model, effort: draft.effort,
     })
     if (result) {
       drafts.delete(selected)
-      setDraft({ text: '', target: draft.target, model: draft.model.trim(), effort: draft.effort })
+      setDraft({ text: '', existingTask: '', model: draft.model.trim(), effort: draft.effort })
     }
   }
   return <main className="chat">
     <div className="history" ref={history}>
       {!chat && <div className="welcome">
         <h3>今天想让 Codex 做什么？</h3>
-        <p>发送第一条消息后，Dot 会在 {state.config?.env || '云环境'} 新建独立任务。</p>
+        <p>{draft.existingTask.trim() ? '发送后将关联并继续指定任务，不会另建对话。' : <>发送第一条消息后，Dot 会在 {state.config?.env || '云环境'} 新建独立任务。</>}</p>
         <button disabled={busy || !!draft.text} onClick={() => edit({ text: '只检查远程连接，回复版本和授权有效期，不读写项目文件。' })}>填入连接测试</button>
       </div>}
       {state.turns.map(t => <Turn key={t.id} turn={t} mails={letters.get(t.id) || []} />)}
     </div>
+    {needsTask && <Binding {...{ chat, state, run, busy }} />}
     <footer>
       <textarea rows={2} aria-label="输入任务" value={draft.text} maxLength={16000} disabled={busy} placeholder="给 Codex 发送消息"
         onChange={e => edit({ text: e.target.value })} />
       <Options {...{ chat, draft, edit, busy }} />
       <small className="destination" title={state.scope?.root}>{blocked || state.scope.root.split('/').pop() + ' · ' + state.config.env}</small>
-      <button disabled={!!blocked || busy || !draft.text.trim()} className="submit" onClick={submit}
+      <button disabled={!!blocked || !!needsTask || busy || !draft.text.trim()} className="submit" onClick={submit}
         aria-label={chat ? '发送追问' : '发送任务'} title={chat ? '发送追问' : '发送任务'}><Icon name="arrow"/></button>
     </footer>
   </main>
@@ -286,7 +306,7 @@ function Dialog({ close, renderFactorySlot }) {
       <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
     </div>}
     {state && <section className={menu ? 'menu-open' : ''}>
-      <Navigation {...{ state, selected, busy, choose }} />
+      <Navigation key={JSON.stringify(state.config)} {...{ state, selected, busy, choose, run }} />
       {menu && <button className="scrim" aria-label="收起菜单" onClick={() => showMenu(false)} />}
       {state.selected !== selected || (!state.enabled && selected !== 'setup') ? null
         : selected === 'setup' ? <Connections {...{ state, run, busy, renderFactorySlot, picking, setPicking }} />

@@ -99,7 +99,7 @@ try {
   const disconnect = new AbortController()
   const pending = request('bash', command, 200, disconnect.signal)
   await delay(300)
-  assert.equal((await request('health')).version, '0.6.0')
+  assert.equal((await request('health')).version, '0.7.0')
   const [job] = await request('jobs')
   assert.equal(job.requestId, command.requestId)
   disconnect.abort()

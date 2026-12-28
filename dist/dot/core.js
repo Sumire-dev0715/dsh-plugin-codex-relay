@@ -37,9 +37,10 @@ function preferenceLines({ model, effort }) {
 }
 export function message(config, turn, chat) {
     const name = 'DSH-' + turn.chat;
+    ensure(!chat || chat.task, '缺少 Codex 任务 ID');
     const instruction = chat
-        ? '仅继续原 Codex 对话 ' + (chat.target || name) + '。找不到或重名请邮件说明，禁止另建。'
-        : '请新建独立 Codex 云端对话，命名为 ' + name + '。';
+        ? '仅继续原 Codex 对话 ' + chat.task + '。仅按此任务 ID 续接，无法确认时停止并邮件说明，禁止按名称匹配或另建。'
+        : '请新建独立 Codex 云端对话，按用户任务取一个简短标题，不用邮件主题作为标题。';
     const command = `python3 -I ${client} reply --turn ${turn.id}`;
     return {
         subject: `[${name}] ${turn.id}`,
@@ -48,7 +49,7 @@ export function message(config, turn, chat) {
             ...(chat ? [] : ['请指定工具仓库 ' + repository + '，供 Codex 获取连接客户端。仅创建一次。']),
             ...preferenceLines(turn),
             `使用已配置的云环境「${config.env}」。请将以下任务和回传要求一起交给 Codex。`,
-            'Dot 请保留邮件主题回复任务 ID 或链接及进展。若有异常请直接邮件告知，勿重复创建。',
+            'Dot 请保留邮件主题，尽快分行回复「任务 ID：真实 Codex 任务 ID」「任务标题：实际对话标题」，再报告进展。无法确认时请说明，勿编造或重复创建。',
             '',
             prepare,
             `仅当 until 等于 ${turn.until} 时继续。授权失效或变化立即停止并通知 Dot。`,
@@ -65,11 +66,14 @@ export function message(config, turn, chat) {
 export function linkMail(mail, turns) {
     const ids = mail.subject.match(/\b[a-f0-9]{32}\b/g) || [];
     const subject = turns.filter(t => ids.includes(t.id));
-    if (subject.length === 1)
+    const thread = mail.thread ? turns.filter(t => t.thread === mail.thread) : [];
+    if (subject.length === 1) {
+        if (thread.length && !thread.includes(subject[0]))
+            return null;
         return subject[0].id;
-    if (subject.length || !mail.thread)
+    }
+    if (subject.length || ids.length)
         return null;
-    const thread = turns.filter(t => t.thread === mail.thread);
     return thread.length === 1 ? thread[0].id : null;
 }
 export function delivery(turn, grant, answer) {

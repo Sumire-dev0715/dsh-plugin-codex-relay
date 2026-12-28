@@ -40,6 +40,8 @@ test('simulated send, reply, ambiguous timeout and restart', async t => {
   const { selected } = await app.control({ ...input, model: 'GPT-6.3 Astra', effort: '中' })
   assert.equal(app.sink.deliver('g', input.id, '完成'), 'accepted')
   const follow = { ...input, id: '2'.repeat(32), chatId: selected }
+  await assert.rejects(app.control(follow), /先确认/)
+  await app.control({ op: 'bind', config, chatId: selected, task: '01234567-89ab-cdef-0123-456789abcdef' })
   assert.ok((await app.control(follow)).warning)
   await assert.rejects(app.control(follow))
   assert.equal(calls, 2)

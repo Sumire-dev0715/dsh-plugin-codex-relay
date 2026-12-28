@@ -1,3 +1,5 @@
+import { bindings } from './binding.js'
+import { folders } from './folders.js'
 import { importLegacy } from './migrate.js'
 import { DatabaseSync } from 'node:sqlite'
 import { randomBytes } from 'node:crypto'
@@ -10,6 +12,7 @@ export function openStore(path, dir) {
   if (path !== ':memory:') closeSync(openSync(path, 'a', 0o600))
   const db = new DatabaseSync(path)
   db.exec(`
+    PRAGMA foreign_keys=ON;
     CREATE TABLE IF NOT EXISTS bootstrap(config TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS chats(
       id TEXT PRIMARY KEY, account TEXT, project TEXT, title TEXT, target TEXT, created INTEGER);
@@ -27,7 +30,12 @@ export function openStore(path, dir) {
       PRIMARY KEY(account,id));
     CREATE TABLE IF NOT EXISTS sync(account TEXT PRIMARY KEY, since INTEGER);
   `)
-  try { importLegacy(db, dir) } catch (err) { db.close(); throw err }
+  let links, library
+  try {
+    importLegacy(db, dir)
+    links = bindings(db)
+    library = folders(db)
+  } catch (err) { db.close(); throw err }
   const query = sql => db.prepare(sql)
   const chatById = id => query('SELECT * FROM chats WHERE id = ?').get(id)
   const turnById = id => query('SELECT * FROM turns WHERE id = ?').get(id)
@@ -37,6 +45,13 @@ export function openStore(path, dir) {
     ensure(typeof prompt === 'string' && prompt.trim() && prompt.length <= 16000, '消息需在 1 到 16000 字符之间')
   }
   return {
+    organize(account, data) {
+      if (data.op === 'bind' || data.op === 'move') {
+        ensure(typeof data.chatId === 'string' && chatById(data.chatId)?.account === account, '找不到聊天')
+      }
+      if (data.op === 'bind') links.bind(data.chatId, data.task)
+      else library.change(account, data)
+    },
     beginDirect(account, { id, prompt }) {
       validate(id, prompt)
       query('INSERT INTO direct_messages(id,account,prompt,created) VALUES(?,?,?,?)')
@@ -46,21 +61,25 @@ export function openStore(path, dir) {
     previous: () => query('SELECT config FROM bootstrap').get()?.config,
     close: () => db.close(),
     begin(account, scope, input) {
-      const { id, prompt, chatId, target = '' } = input
+      const { id, prompt, chatId, existingTask } = input
       validate(id, prompt)
-      ensure(typeof target === 'string' && !/[\x00-\x1f]/.test(target) && target.length <= 500, '请检查任务标识')
+      ensure(!input.target && !(chatId && existingTask), '无法更换续接任务')
       const chat = chatId ? chatById(chatId) : null
       if (chatId) {
         ensure(chat?.account === account && chat.project === scope.root, '请切回原项目和账号，或新建对话')
       }
       const { model, effort } = preferences(input)
       const turn = { id, prompt, model, effort, chat: chat?.id || uid(), until: scope.until }
+      let task
       const now = Date.now()
       db.exec('BEGIN IMMEDIATE')
       try {
-        if (chat) query('UPDATE chats SET target=? WHERE id=?').run(target, chat.id)
-        else query('INSERT INTO chats VALUES(?,?,?,?,?,?)')
-          .run(turn.chat, account, scope.root, prompt.trim().slice(0, 40), '', now)
+        if (chat) task = links.route(chat.id)
+        else {
+          query('INSERT INTO chats VALUES(?,?,?,?,?,?)')
+            .run(turn.chat, account, scope.root, prompt.trim().slice(0, 40), '', now)
+          task = links.create(turn.chat, existingTask)
+        }
         query('INSERT INTO turns(id,chat,grant,prompt,status,created) VALUES(?,?,?,?,?,?)')
           .run(id, turn.chat, scope.id, prompt, 'unknown', now)
         if (model || effort) query('INSERT INTO turn_preferences(turn,model,effort) VALUES(?,?,?)')
@@ -70,7 +89,7 @@ export function openStore(path, dir) {
         db.exec('ROLLBACK')
         throw err
       }
-      return { turn, chat: chat && { ...chat, target } }
+      return { turn, chat: task ? { task } : null }
     },
     sentDirect(id, thread) {
       query('UPDATE direct_messages SET thread=? WHERE id=?').run(thread, id)
@@ -90,21 +109,34 @@ export function openStore(path, dir) {
     receive(account, mail) {
       const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=? ' +
         'UNION ALL SELECT id,thread FROM direct_messages WHERE account=?').all(account, account)
-      query('INSERT OR IGNORE INTO mails VALUES(?,?,?,?,?,?)')
-        .run(account, mail.id, linkMail(mail, turns), mail.subject, mail.body, mail.created)
+      const id = linkMail(mail, turns)
+      const chat = id && turnById(id)?.chat
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const result = query('INSERT OR IGNORE INTO mails VALUES(?,?,?,?,?,?)')
+          .run(account, mail.id, id, mail.subject, mail.body, mail.created)
+        if (result.changes && chat) links.receive(chat, mail.body)
+        db.exec('COMMIT')
+      } catch (err) {
+        db.exec('ROLLBACK')
+        throw err
+      }
     },
     synced(account, time) {
       query('INSERT OR REPLACE INTO sync VALUES(?,?)').run(account, time)
     },
     view(account, selected) {
-      const chats = query('SELECT id,project,title,target,created FROM chats WHERE account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=chats.id) DESC').all(account)
+      const folders = library.list(account)
+      const chats = query(`SELECT c.id,c.project,c.title,c.created,b.task,b.review,coalesce(f.folder,'default') AS folder
+        FROM chats c JOIN bindings b ON b.chat=c.id LEFT JOIN chat_folders f ON f.chat=c.id
+        WHERE c.account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=c.id) DESC,c.rowid DESC`).all(account)
       if (selected === 'dot') {
         const direct = query(`SELECT id, prompt AS body, created, thread, 1 AS outgoing
           FROM direct_messages WHERE account=?
           UNION ALL SELECT m.id, m.body, m.created, NULL, 0
           FROM mails m JOIN direct_messages d ON d.id=m.turn AND d.account=m.account
           WHERE m.account=? ORDER BY created, outgoing DESC`).all(account, account)
-        return { chats, direct, synced: this.since(account) }
+        return { folders, chats, direct, synced: this.since(account) }
       }
       const active = chats.find(c => c.id === selected)
       const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort ' +
@@ -112,7 +144,7 @@ export function openStore(path, dir) {
       const mails = selected === 'inbox'
         ? query('SELECT * FROM mails WHERE account=? ORDER BY created DESC LIMIT 100').all(account)
         : query('SELECT m.* FROM mails m JOIN turns t ON m.turn=t.id WHERE m.account=? AND t.chat=? ORDER BY m.created').all(account, active?.id || '')
-      return { chats, turns, mails, synced: this.since(account) }
+      return { folders, chats, turns, mails, synced: this.since(account) }
     },
   }
 }

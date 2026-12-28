@@ -7,8 +7,8 @@ assert.ok(existsSync(join(process.env.HOME, '.disposable-remote-test')))
 const original = globalThis.fetch
 let subject, direct
 const messages = {
-  '123': 'Dot 已收到任务，独立 Codex 云端对话已创建并启动，使用已配置的 pod 环境。\n\n任务名称：DSH-0123456789abcdef',
-  '124': '本次任务已按要求停止。\n\n任务 ID：01234567-89ab-cdef-0123-456789abcdef\n链接：https://chatgpt.com/codex/example\n\n失败原因：pod 云环境缺少 /workspace/.dsh-codex-relay/client.py，无法启动健康检查。'
+  '123': 'Dot 已收到任务，独立 Codex 云端对话已创建并启动，使用已配置的 pod 环境。\n\n任务标题：远程连接测试\n任务 ID：01234567-89ab-cdef-0123-456789abcdef',
+  '124': '本次任务已按要求停止。\n\n任务 ID：01234567-89ab-cdef-0123-456789abcdef\n链接：https://chatgpt.com/codex/01234567-89ab-cdef-0123-456789abcdef\n\n失败原因：pod 云环境缺少 /workspace/.dsh-codex-relay/client.py，无法启动健康检查。'
 }
 const footer = '\n\n---\n由 ChatGPT 中的个人助理 dot 发送。\n\nOn Monday, user@example.com wrote:\n> 请新建独立 Codex 云端对话。'
 
@@ -39,7 +39,8 @@ globalThis.fetch = async (input, options) => {
     } else {
       assert.notEqual(next, subject)
       assert.equal(next.split(' ')[0], subject.split(' ')[0])
-      assert.ok(body.includes('仅继续原 Codex 对话 ' + subject.split(' ')[0].slice(1, -1)))
+      assert.ok(body.includes('仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef'))
+      assert.ok(!body.includes('个人工作') && !body.includes('默认文件夹'))
       assert.ok(body.endsWith('测试追问') && body.includes('推理强度「High」'))
     }
     subject = next

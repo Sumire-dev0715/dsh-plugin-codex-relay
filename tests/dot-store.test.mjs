@@ -13,11 +13,12 @@ test('new and continued conversations, idempotence, isolation and late mail', t 
   const { turn } = store.begin('a', scope, input)
   assert.match(message(config, turn).body, /新建独立/)
   assert.throws(() => store.begin('a', scope, input))
-  const next = { ...input, id: 'b'.repeat(32), chatId: turn.chat, target: 'task-42' }
+  const next = { ...input, id: 'b'.repeat(32), chatId: turn.chat }
   assert.throws(() => store.begin('b', scope, next))
   assert.throws(() => store.begin('a', { ...scope, root: '/other' }, next))
+  store.organize('a', { op: 'bind', chatId: turn.chat, task: '01234567-89ab-cdef-0123-456789abcdef' })
   const follow = store.begin('a', scope, next)
-  assert.match(message(config, follow.turn, follow.chat).body, /仅继续原 Codex 对话 task-42/)
+  assert.match(message(config, follow.turn, follow.chat).body, /仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef/)
   assert.equal(store.deliver('old', input.id, 'ok'), 'unknown')
   assert.equal(store.deliver(scope.id, input.id, 'ok'), 'accepted')
   assert.equal(store.deliver(scope.id, input.id, 'ok'), 'accepted')
@@ -45,9 +46,10 @@ test('model requests are optional, belong to one turn and do not change routing'
   assert.match(mail.body, /无法设置或确认/)
   assert.equal(mail.body.split('\n').filter(line => !/^(Dot 请在提交|请在邮件中注明)/.test(line)).join('\n'), plain.body)
   assert.doesNotMatch(plain.body, /推理强度|模型/)
+  db.organize('a', { op: 'bind', chatId: first.turn.chat, task: '01234567-89ab-cdef-0123-456789abcdef' })
   const follow = db.begin('a', scope, { ...input, id: 'b'.repeat(32), chatId: first.turn.chat, effort: '高' })
   const body = message(config, follow.turn, follow.chat).body
-  assert.ok(body.includes('仅继续原 Codex 对话 DSH-' + first.turn.chat))
+  assert.ok(body.includes('仅继续原 Codex 对话 01234567-89ab-cdef-0123-456789abcdef'))
   assert.match(body, /推理强度「High」/)
   assert.doesNotMatch(body, /Astra|模型「/)
   assert.ok(body.includes('reply --turn ' + follow.turn.id))

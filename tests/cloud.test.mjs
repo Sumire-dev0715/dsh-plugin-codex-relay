@@ -9,7 +9,7 @@ test('first and continued requests use a versioned public file, with verificatio
   assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), digest)
   assert.equal(tag, 'v' + JSON.parse(readFileSync('package.json')).version)
   const turn = { chat: 'demo', id: 'example', until: 123, prompt: '你好' }
-  for (const chat of [null, { target: 'original' }]) {
+  for (const chat of [null, { task: 'original' }]) {
     const { body } = message({ env: 'pod' }, turn, chat)
     assert.ok(body.includes(repository) && body.includes(download) && body.includes(digest))
     assert.ok(body.indexOf(digest) < body.indexOf(health))

@@ -41,7 +41,7 @@ var React5 = __toESM(require("react"), 1);
 
 // src/cloud.js
 var repository = "Sumire-dev0715/dsh-plugin-codex-relay";
-var tag = "v0.6.0";
+var tag = "v0.7.0";
 var digest = "c4fd2382883a996efa7ec5a87d4507991099147f6e99437ac0425fe0afdbca49";
 var file = "skills/dsh-remote-tools/client.py";
 var download = `https://raw.githubusercontent.com/${repository}/refs/tags/${tag}/${file}`;
@@ -461,7 +461,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
     if (!query) return true;
     return (s.title + " " + s.model + " " + s.id).toLowerCase().includes(query);
   });
-  return /* @__PURE__ */ React2.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React2.createElement("style", null, css), /* @__PURE__ */ React2.createElement("header", null, /* @__PURE__ */ React2.createElement("h2", null, "项目连接"), /* @__PURE__ */ React2.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React2.createElement("small", null, "DSH Codex Relay · ", "0.6.0", "　仅限已认证的私有连接"), /* @__PURE__ */ React2.createElement(Guide, null), a && /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React2.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React2.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement(
+  return /* @__PURE__ */ React2.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React2.createElement("style", null, css), /* @__PURE__ */ React2.createElement("header", null, /* @__PURE__ */ React2.createElement("h2", null, "项目连接"), /* @__PURE__ */ React2.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React2.createElement("small", null, "DSH Codex Relay · ", "0.7.0", "　仅限已认证的私有连接"), /* @__PURE__ */ React2.createElement(Guide, null), a && /* @__PURE__ */ React2.createElement("section", null, /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React2.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React2.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React2.createElement("div", null, /* @__PURE__ */ React2.createElement(
     "button",
     {
       className: "stop",
@@ -760,6 +760,10 @@ var icons = {
   dot: /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("path", { d: "M6.3 17.5A4.7 4.7 0 0 1 3.7 9a4.7 4.7 0 0 1 6.1-5 5.2 5.2 0 0 1 8.6 2.4 5 5 0 0 1 1 9.2 4.9 4.9 0 0 1-7 4.3 4.3 4.3 0 0 1-6.1-2.4Z" }), /* @__PURE__ */ React3.createElement("path", { d: "M7.4 9.5a2.4 2.4 0 0 1 2.9-1.9M13.5 7.1a2.5 2.5 0 0 1 2.6 2.1" })),
   inbox: /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("rect", { x: "2.8", y: "4.8", width: "18.4", height: "14.4", rx: "3" }), /* @__PURE__ */ React3.createElement("path", { d: "m4 7 8 6 8-6" })),
   settings: /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("path", { d: "M9.5 3.7 10 2h4l.5 1.7 2 1.2 1.8-.4 2.1 3.6-1.3 1.5v2.5l1.7 1.5-1.9 3.6-2.2-.3-2.1 1.3L14 21h-4l-.6-2.8-2.1-1.3-2.2.3-1.9-3.6 1.7-1.5V9.6L3.6 8.1l2.1-3.6 1.8.4z" }), /* @__PURE__ */ React3.createElement("circle", { cx: "12", cy: "11.3", r: "3.1" })),
+  folder: /* @__PURE__ */ React3.createElement("path", { d: "M2 7V5a1.5 1.5 0 0 1 1.5-1.5h5l2.6 3H20a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" }),
+  openFolder: /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("path", { d: "M2 18V5a1.5 1.5 0 0 1 1.5-1.5h5l2.5 3h8a2 2 0 0 1 2 2" }), /* @__PURE__ */ React3.createElement("path", { d: "m2 18 3-7h17l-3 8a2 2 0 0 1-2 1H4a2 2 0 0 1-2-2Z" })),
+  addFolder: /* @__PURE__ */ React3.createElement("path", { d: "M11 20H4a2 2 0 0 1-2-2V5a1.5 1.5 0 0 1 1.5-1.5h5l2.6 3H20a2 2 0 0 1 2 2v3M18 13v8m-4-4h8" }),
+  more: /* @__PURE__ */ React3.createElement("path", { d: "M5 12h.01M12 12h.01M19 12h.01", strokeWidth: "3" }),
   sort: /* @__PURE__ */ React3.createElement("path", { d: "M4 6h12M4 11h8M4 16h5m9-6v10m-3.5-3.5L18 20l3.5-3.5" }),
   arrow: /* @__PURE__ */ React3.createElement("path", { strokeWidth: "2.2", d: "M12 20V4m-7 7 7-7 7 7" }),
   menu: /* @__PURE__ */ React3.createElement("path", { d: "M4 6h16M4 12h16M4 18h12" }),
@@ -784,10 +788,64 @@ function Icon({ name, size = 20 }) {
   );
 }
 var alphabet = new Intl.Collator("zh-CN", { numeric: true, sensitivity: "base" });
-function Navigation({ state, selected, choose, busy }) {
+function Organizer({ action, state, busy, run, close, reveal }) {
+  const { folder, chat } = action;
+  const [name, setName] = React3.useState(folder?.name || "");
+  const [destination, move] = React3.useState(chat?.folder);
+  const [deleting, confirmDelete] = React3.useState(false);
+  const label = chat ? "移动聊天" : deleting ? "删除文件夹" : folder ? "重命名文件夹" : "新建文件夹";
+  async function submit(event) {
+    event.preventDefault();
+    const op = chat ? "move" : deleting ? "deleteFolder" : folder ? "renameFolder" : "createFolder";
+    const result = await run(op, { config: state.config, name, chatId: chat?.id, folderId: chat ? destination : folder?.id });
+    if (result) {
+      if (chat || deleting) reveal(chat ? destination : "default");
+      close();
+    }
+  }
+  return /* @__PURE__ */ React3.createElement("form", { className: "organizer", onSubmit: submit, onKeyDown: (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close();
+    }
+  } }, /* @__PURE__ */ React3.createElement("b", null, label), chat ? /* @__PURE__ */ React3.createElement(React3.Fragment, null, /* @__PURE__ */ React3.createElement("small", null, chat.title), /* @__PURE__ */ React3.createElement("select", { "aria-label": "目标文件夹", autoFocus: true, value: destination, onChange: (e) => move(e.target.value) }, state.folders.map((f) => /* @__PURE__ */ React3.createElement("option", { key: f.id, value: f.id }, f.name)))) : deleting ? /* @__PURE__ */ React3.createElement("small", null, "删除「", folder.name, "」后，聊天将移回默认文件夹。") : /* @__PURE__ */ React3.createElement(
+    "input",
+    {
+      autoFocus: true,
+      maxLength: 40,
+      "aria-label": "文件夹名称",
+      placeholder: "文件夹名称",
+      value: name,
+      onChange: (e) => setName(e.target.value)
+    }
+  ), /* @__PURE__ */ React3.createElement("div", null, folder && !deleting && /* @__PURE__ */ React3.createElement("button", { type: "button", className: "remove", disabled: busy, onClick: () => confirmDelete(true) }, "删除"), /* @__PURE__ */ React3.createElement("button", { type: "button", disabled: busy, onClick: close }, "取消"), /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      type: "submit",
+      className: deleting ? "remove" : "primary",
+      disabled: busy || (chat ? destination === chat.folder : !deleting && !name.trim())
+    },
+    chat ? "移动" : deleting ? "确认删除" : folder ? "保存" : "创建"
+  )));
+}
+function Navigation({ state, selected, choose, busy, run }) {
+  const [action, edit] = React3.useState(null);
+  const [collapsed, collapse] = React3.useState({});
+  function reveal(id) {
+    collapse((old) => ({ ...old, [id]: false }));
+  }
+  const current = state.chats?.find((c) => c.id === selected);
+  React3.useEffect(() => {
+    if (current) reveal(current.folder);
+  }, [selected, current?.folder]);
   const [byName, sort] = React3.useState(false);
   const chats = state.chats || [];
   const ordered = byName ? [...chats].sort((a, b) => alphabet.compare(a.title, b.title)) : chats;
+  const groups = new Map((state.folders || []).map((f) => [f.id, []]));
+  for (const chat of ordered) groups.get(chat.folder)?.push(chat);
+  function more(label, value) {
+    return /* @__PURE__ */ React3.createElement("button", { className: "more", title: label, "aria-label": label, disabled: busy, onClick: () => edit(value) }, /* @__PURE__ */ React3.createElement(Icon, { name: "more", size: 17 }));
+  }
   function item(id, label, icon = "") {
     return /* @__PURE__ */ React3.createElement(
       "button",
@@ -797,7 +855,10 @@ function Navigation({ state, selected, choose, busy }) {
         disabled: busy,
         title: label,
         "aria-current": selected === id ? "page" : void 0,
-        onClick: () => choose(id)
+        onClick: () => {
+          edit(null);
+          choose(id);
+        }
       },
       icon && /* @__PURE__ */ React3.createElement(Icon, { name: icon }),
       /* @__PURE__ */ React3.createElement("span", null, label)
@@ -812,7 +873,39 @@ function Navigation({ state, selected, choose, busy }) {
       onClick: () => sort(!byName)
     },
     /* @__PURE__ */ React3.createElement(Icon, { name: "sort", size: 17 })
-  )), /* @__PURE__ */ React3.createElement("div", { className: "recents" }, ordered.map((c) => item(c.id, c.title)))), /* @__PURE__ */ React3.createElement("div", { className: "settings-link" }, item("setup", "连接设置", "settings")));
+  ), /* @__PURE__ */ React3.createElement(
+    "button",
+    {
+      type: "button",
+      disabled: !state.config || busy,
+      "aria-label": "新建文件夹",
+      title: "新建文件夹",
+      onClick: () => edit({})
+    },
+    /* @__PURE__ */ React3.createElement(Icon, { name: "addFolder", size: 18 })
+  )), action && /* @__PURE__ */ React3.createElement(
+    Organizer,
+    {
+      key: action.chat?.id || action.folder?.id || "new",
+      ...{ action, state, run, busy, reveal },
+      close: () => edit(null)
+    }
+  ), /* @__PURE__ */ React3.createElement("div", { className: "recents" }, (state.folders || []).map((folder) => {
+    const open = !collapsed[folder.id];
+    const members = groups.get(folder.id);
+    return /* @__PURE__ */ React3.createElement("div", { key: folder.id, className: "folder" }, /* @__PURE__ */ React3.createElement("div", { className: "nav-row" }, /* @__PURE__ */ React3.createElement(
+      "button",
+      {
+        "aria-expanded": open,
+        "aria-label": folder.name,
+        title: folder.name,
+        onClick: () => collapse({ ...collapsed, [folder.id]: open })
+      },
+      /* @__PURE__ */ React3.createElement(Icon, { name: open ? "openFolder" : "folder", size: 18 }),
+      /* @__PURE__ */ React3.createElement("span", null, folder.name),
+      /* @__PURE__ */ React3.createElement("small", null, members.length)
+    ), folder.id !== "default" && more("管理文件夹 " + folder.name, { folder })), open && /* @__PURE__ */ React3.createElement("div", { className: "members" }, members.map((chat) => /* @__PURE__ */ React3.createElement("div", { key: chat.id, className: "nav-row" }, item(chat.id, chat.title), more("移动聊天 " + chat.title, { chat })))));
+  }))), /* @__PURE__ */ React3.createElement("div", { className: "settings-link" }, item("setup", "连接设置", "settings")));
 }
 
 // ui/direct.tsx
@@ -884,7 +977,22 @@ var css2 = `
       .dotbox nav svg{flex:none}
       .dotbox nav [aria-current=page]{background:color-mix(in srgb,currentColor 11%,transparent)}
       .dotbox .sortbar{display:flex;align-items:center;justify-content:space-between;padding-left:12px;margin-top:20px;opacity:.72;font-size:13px}
-      .dotbox .sortbar button{width:auto;min-height:30px}
+      .dotbox .sortbar span{flex:1}
+      .dotbox .sortbar button,.dotbox nav .more{width:32px;min-height:32px;padding:7px;justify-content:center}
+      .dotbox .nav-row{display:flex;align-items:center;min-width:0;border-radius:9px}
+      .dotbox .nav-row button:first-child{min-width:0;flex:1;min-height:36px}
+      .dotbox .nav-row small{opacity:.6}
+      .dotbox .members{margin:1px 0 6px 20px;padding-left:6px;border-left:1px solid var(--line)}
+      .dotbox .members button:first-child{padding:7px 8px}
+      .dotbox .members .nav-row:has([aria-current]){background:color-mix(in srgb,currentColor 10%,transparent)}
+      .dotbox .members [aria-current=page]{background:transparent}
+      .dotbox nav .more{opacity:.7}
+      @media(hover:hover) and (min-width:681px){.dotbox .nav-row:not(:hover):not(:focus-within):not(:has([aria-current])) .more{opacity:0}}
+      .dotbox .organizer{display:grid;gap:8px;padding:10px;margin:4px;background:var(--fill);border-radius:12px;font-size:13px}
+      .dotbox .organizer>div{display:flex;gap:4px;justify-content:flex-end}
+      .dotbox .organizer button{width:auto;min-height:32px;padding:5px 9px}
+      .dotbox .organizer .remove{color:light-dark(#b82722,#ff998d);margin-right:auto}
+      .dotbox .organizer option{background:Canvas;color:CanvasText}
       .dotbox .recents{overflow:auto;flex:1;min-height:55px}
       .dotbox .settings-link{margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
       .dotbox>header .menu,.dotbox .scrim{display:none}
@@ -916,6 +1024,12 @@ var css2 = `
       .dotbox .welcome p{opacity:.7;margin:0 0 22px}
       .dotbox .welcome button{border-radius:24px;padding:8px 18px}
       .dotbox .user{background:var(--fill);border-radius:18px;padding:10px 16px;margin-left:auto;width:fit-content;max-width:86%}
+      .dotbox .binding{font-size:13px;padding:8px 10px;margin:0 0 8px;overflow:auto;max-height:30vh}
+      .dotbox .binding summary{cursor:pointer}
+      .dotbox .binding small{margin:5px 0}
+      .dotbox .binding>div{display:flex;gap:6px}
+      .dotbox .binding input{min-width:0}
+      .dotbox .binding button{flex:none}
       .dotbox .chat>footer{background:light-dark(#fff,#292929);border:1px solid var(--line);border-radius:24px;padding:10px 12px;box-shadow:0 3px 14px #0000000a;gap:6px}
       .dotbox .chat>footer textarea{background:none;border:none;padding:6px;min-height:50px;max-height:25vh;resize:vertical;font-size:15px}
       .dotbox .chat>footer textarea:focus{outline:none}
@@ -1023,7 +1137,7 @@ function Options({ chat, draft, edit, busy }) {
   function updateModel(model) {
     edit({ model, effort: draft.effort === "Persistent" && !isAstra(model) ? "" : draft.effort });
   }
-  return /* @__PURE__ */ React5.createElement("details", { className: "options" }, /* @__PURE__ */ React5.createElement("summary", null, label ? "请求 " + label : "模型与推理", chat && (draft.target ? " · 续接 " + draft.target.slice(0, 32) : " · 继续当前任务")), /* @__PURE__ */ React5.createElement("div", { className: "preferences" }, /* @__PURE__ */ React5.createElement("label", null, "模型", /* @__PURE__ */ React5.createElement(
+  return /* @__PURE__ */ React5.createElement("details", { className: "options" }, /* @__PURE__ */ React5.createElement("summary", null, label ? "请求 " + label : "模型与推理", chat?.task ? " · 已绑定" : draft.existingTask ? " · 关联已有任务" : ""), /* @__PURE__ */ React5.createElement("div", { className: "preferences" }, /* @__PURE__ */ React5.createElement("label", null, "模型", /* @__PURE__ */ React5.createElement(
     "input",
     {
       "aria-label": "模型",
@@ -1034,15 +1148,29 @@ function Options({ chat, draft, edit, busy }) {
       value: draft.model,
       onChange: (e) => updateModel(e.target.value)
     }
-  )), /* @__PURE__ */ React5.createElement("datalist", { id: "dot-models" }, /* @__PURE__ */ React5.createElement("option", { value: "GPT-6.3 Astra" })), /* @__PURE__ */ React5.createElement("label", null, "推理强度", /* @__PURE__ */ React5.createElement("select", { "aria-label": "推理强度", disabled: busy, value: draft.effort, onChange: (e) => edit({ effort: e.target.value }) }, /* @__PURE__ */ React5.createElement("option", { value: "" }, "不指定"), efforts.map((level) => /* @__PURE__ */ React5.createElement("option", { key: level, disabled: level === "Persistent" && !isAstra(draft.model) }, level))))), /* @__PURE__ */ React5.createElement("small", null, "仅通过邮件请 Dot 设置。本对话沿用上次选择，实际设置以 Dot 确认为准。"), chat && /* @__PURE__ */ React5.createElement("label", null, "续接目标", /* @__PURE__ */ React5.createElement(
+  )), /* @__PURE__ */ React5.createElement("datalist", { id: "dot-models" }, /* @__PURE__ */ React5.createElement("option", { value: "GPT-6.3 Astra" })), /* @__PURE__ */ React5.createElement("label", null, "推理强度", /* @__PURE__ */ React5.createElement("select", { "aria-label": "推理强度", disabled: busy, value: draft.effort, onChange: (e) => edit({ effort: e.target.value }) }, /* @__PURE__ */ React5.createElement("option", { value: "" }, "不指定"), efforts.map((level) => /* @__PURE__ */ React5.createElement("option", { key: level, disabled: level === "Persistent" && !isAstra(draft.model) }, level))))), /* @__PURE__ */ React5.createElement("small", null, "仅通过邮件请 Dot 设置。本对话沿用上次选择，实际设置以 Dot 确认为准。"), !chat && /* @__PURE__ */ React5.createElement("label", null, "关联已有任务（可选）", /* @__PURE__ */ React5.createElement(
     "input",
     {
       disabled: busy,
-      value: draft.target,
-      placeholder: "任务 ID、名称或链接，留空沿用原任务名",
-      onChange: (e) => edit({ target: e.target.value })
+      value: draft.existingTask,
+      placeholder: "填入 Codex 任务 ID 或链接，留空新建",
+      onChange: (e) => edit({ existingTask: e.target.value })
     }
-  ), /* @__PURE__ */ React5.createElement("small", null, "原任务名　DSH-", chat.id)));
+  )), chat?.task && /* @__PURE__ */ React5.createElement("small", null, "Codex 任务 ID　", chat.task));
+}
+function Binding({ chat, state, run, busy }) {
+  const [task, change] = React5.useState(chat.task || "");
+  const pending = !chat.review && state.turns[0]?.status === "sent" && !state.mails.length;
+  return /* @__PURE__ */ React5.createElement("details", { className: "binding" }, /* @__PURE__ */ React5.createElement("summary", null, pending ? "正在建立对话，等待 Dot 返回任务 ID" : chat.task ? "任务 ID 存在冲突" : "缺少明确的任务 ID", " · 手动确认"), /* @__PURE__ */ React5.createElement("small", null, chat.task ? "来信与已绑定的任务不一致。请核对原 ID，确认后继续。" : chat.review ? "请核对历史任务，输入原任务 ID 或链接。绑定后无法更换。" : "可先写追问。收到明确的任务 ID 后即可发送，也可核对来信后手动绑定。绑定后无法更换。"), /* @__PURE__ */ React5.createElement("div", null, /* @__PURE__ */ React5.createElement(
+    "input",
+    {
+      "aria-label": "Codex 任务 ID 或链接",
+      placeholder: "Codex 任务 ID 或链接",
+      value: task,
+      readOnly: !!chat.task,
+      onChange: (e) => change(e.target.value)
+    }
+  ), /* @__PURE__ */ React5.createElement("button", { disabled: !task.trim() || busy, onClick: () => run("bind", { chatId: chat.id, task, config: state.config }) }, chat.task ? "确认原任务" : "确认绑定")));
 }
 function Turn({ turn, mails }) {
   const latest = mails.at(-1);
@@ -1053,7 +1181,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
   const last = state.turns.at(-1);
   const [draft, setDraft] = React5.useState(() => drafts.get(selected) || {
     text: "",
-    target: chat?.target || "",
+    existingTask: "",
     model: last?.model || "",
     effort: normalizeEffort(last?.effort) || ""
   });
@@ -1072,10 +1200,11 @@ function Conversation({ state, selected, run, busy, drafts }) {
     history.current.scrollTop = history.current.scrollHeight;
   }, [last?.id, last?.answer]);
   const blocked = !state.connected ? "请在连接设置中确认 Google 账号和 Dot 邮箱" : !state.scope ? "请先在「连接设置 → 远程工具」中授权项目" : chat && chat.project !== state.scope.root ? "请切回原项目 " + chat.project : selected && !chat ? "请重新选择对话" : "";
+  const needsTask = chat && (!chat.task || !!chat.review);
   async function submit() {
     const result = await run("send", {
       prompt: draft.text,
-      target: draft.target,
+      existingTask: draft.existingTask.trim(),
       id: draft.id,
       grant: state.scope.id,
       chatId: selected,
@@ -1085,10 +1214,10 @@ function Conversation({ state, selected, run, busy, drafts }) {
     });
     if (result) {
       drafts.delete(selected);
-      setDraft({ text: "", target: draft.target, model: draft.model.trim(), effort: draft.effort });
+      setDraft({ text: "", existingTask: "", model: draft.model.trim(), effort: draft.effort });
     }
   }
-  return /* @__PURE__ */ React5.createElement("main", { className: "chat" }, /* @__PURE__ */ React5.createElement("div", { className: "history", ref: history }, !chat && /* @__PURE__ */ React5.createElement("div", { className: "welcome" }, /* @__PURE__ */ React5.createElement("h3", null, "今天想让 Codex 做什么？"), /* @__PURE__ */ React5.createElement("p", null, "发送第一条消息后，Dot 会在 ", state.config?.env || "云环境", " 新建独立任务。"), /* @__PURE__ */ React5.createElement("button", { disabled: busy || !!draft.text, onClick: () => edit({ text: "只检查远程连接，回复版本和授权有效期，不读写项目文件。" }) }, "填入连接测试")), state.turns.map((t) => /* @__PURE__ */ React5.createElement(Turn, { key: t.id, turn: t, mails: letters.get(t.id) || [] }))), /* @__PURE__ */ React5.createElement("footer", null, /* @__PURE__ */ React5.createElement(
+  return /* @__PURE__ */ React5.createElement("main", { className: "chat" }, /* @__PURE__ */ React5.createElement("div", { className: "history", ref: history }, !chat && /* @__PURE__ */ React5.createElement("div", { className: "welcome" }, /* @__PURE__ */ React5.createElement("h3", null, "今天想让 Codex 做什么？"), /* @__PURE__ */ React5.createElement("p", null, draft.existingTask.trim() ? "发送后将关联并继续指定任务，不会另建对话。" : /* @__PURE__ */ React5.createElement(React5.Fragment, null, "发送第一条消息后，Dot 会在 ", state.config?.env || "云环境", " 新建独立任务。")), /* @__PURE__ */ React5.createElement("button", { disabled: busy || !!draft.text, onClick: () => edit({ text: "只检查远程连接，回复版本和授权有效期，不读写项目文件。" }) }, "填入连接测试")), state.turns.map((t) => /* @__PURE__ */ React5.createElement(Turn, { key: t.id, turn: t, mails: letters.get(t.id) || [] }))), needsTask && /* @__PURE__ */ React5.createElement(Binding, { ...{ chat, state, run, busy } }), /* @__PURE__ */ React5.createElement("footer", null, /* @__PURE__ */ React5.createElement(
     "textarea",
     {
       rows: 2,
@@ -1102,7 +1231,7 @@ function Conversation({ state, selected, run, busy, drafts }) {
   ), /* @__PURE__ */ React5.createElement(Options, { ...{ chat, draft, edit, busy } }), /* @__PURE__ */ React5.createElement("small", { className: "destination", title: state.scope?.root }, blocked || state.scope.root.split("/").pop() + " · " + state.config.env), /* @__PURE__ */ React5.createElement(
     "button",
     {
-      disabled: !!blocked || busy || !draft.text.trim(),
+      disabled: !!blocked || !!needsTask || busy || !draft.text.trim(),
       className: "submit",
       onClick: submit,
       "aria-label": chat ? "发送追问" : "发送任务",
@@ -1203,7 +1332,7 @@ function Dialog({ close, renderFactorySlot }) {
       event.preventDefault();
       showMenu(false);
     } else close();
-  }, "aria-label": "Dot 对话" }, /* @__PURE__ */ React5.createElement("style", null, css2), /* @__PURE__ */ React5.createElement("header", null, /* @__PURE__ */ React5.createElement("button", { className: "menu", "aria-label": "聊天菜单", "aria-expanded": menu, onClick: () => showMenu(!menu) }, /* @__PURE__ */ React5.createElement(Icon, { name: "menu" })), /* @__PURE__ */ React5.createElement("strong", { className: "brand" }, "Codex Relay"), /* @__PURE__ */ React5.createElement("strong", { className: "page-title" }, title), /* @__PURE__ */ React5.createElement("small", { className: "mail-status" }, state?.enabled && (state.connected ? "Gmail 已连接" : state.waiting ? "等待 Google 授权" : state.identity ? "请确认账号" : "Gmail 未连接")), state?.connected && /* @__PURE__ */ React5.createElement("button", { onClick: sync, "aria-label": "检查来信", title: "检查来信" }, /* @__PURE__ */ React5.createElement(Icon, { name: "refresh" })), /* @__PURE__ */ React5.createElement("button", { onClick: close, "aria-label": "关闭", title: "关闭" }, /* @__PURE__ */ React5.createElement(Icon, { name: "close" }))), problem && /* @__PURE__ */ React5.createElement("div", { className: "warning", role: "alert" }, problem), !state && warning && /* @__PURE__ */ React5.createElement("div", { className: "history" }, /* @__PURE__ */ React5.createElement(RemotePanel, { ...{ renderFactorySlot, picking, setPicking } })), state && /* @__PURE__ */ React5.createElement("section", { className: menu ? "menu-open" : "" }, /* @__PURE__ */ React5.createElement(Navigation, { ...{ state, selected, busy, choose } }), menu && /* @__PURE__ */ React5.createElement("button", { className: "scrim", "aria-label": "收起菜单", onClick: () => showMenu(false) }), state.selected !== selected || !state.enabled && selected !== "setup" ? null : selected === "setup" ? /* @__PURE__ */ React5.createElement(Connections, { ...{ state, run, busy, renderFactorySlot, picking, setPicking } }) : selected === "dot" ? /* @__PURE__ */ React5.createElement(Direct, { ...{ state, run, busy }, drafts: drafts.current }) : selected === "inbox" ? /* @__PURE__ */ React5.createElement("div", { className: "history inbox" }, /* @__PURE__ */ React5.createElement("small", null, state.synced ? "上次同步 " + new Date(state.synced).toLocaleString() : "尚未同步"), state.mails.length ? state.mails.map((m) => /* @__PURE__ */ React5.createElement(Letter, { key: m.id, mail: readLetter(m), inbox: true })) : /* @__PURE__ */ React5.createElement("p", null, "暂无 Dot 来信")) : /* @__PURE__ */ React5.createElement(Conversation, { key: selected, ...{ state, selected, run, busy }, drafts: drafts.current })));
+  }, "aria-label": "Dot 对话" }, /* @__PURE__ */ React5.createElement("style", null, css2), /* @__PURE__ */ React5.createElement("header", null, /* @__PURE__ */ React5.createElement("button", { className: "menu", "aria-label": "聊天菜单", "aria-expanded": menu, onClick: () => showMenu(!menu) }, /* @__PURE__ */ React5.createElement(Icon, { name: "menu" })), /* @__PURE__ */ React5.createElement("strong", { className: "brand" }, "Codex Relay"), /* @__PURE__ */ React5.createElement("strong", { className: "page-title" }, title), /* @__PURE__ */ React5.createElement("small", { className: "mail-status" }, state?.enabled && (state.connected ? "Gmail 已连接" : state.waiting ? "等待 Google 授权" : state.identity ? "请确认账号" : "Gmail 未连接")), state?.connected && /* @__PURE__ */ React5.createElement("button", { onClick: sync, "aria-label": "检查来信", title: "检查来信" }, /* @__PURE__ */ React5.createElement(Icon, { name: "refresh" })), /* @__PURE__ */ React5.createElement("button", { onClick: close, "aria-label": "关闭", title: "关闭" }, /* @__PURE__ */ React5.createElement(Icon, { name: "close" }))), problem && /* @__PURE__ */ React5.createElement("div", { className: "warning", role: "alert" }, problem), !state && warning && /* @__PURE__ */ React5.createElement("div", { className: "history" }, /* @__PURE__ */ React5.createElement(RemotePanel, { ...{ renderFactorySlot, picking, setPicking } })), state && /* @__PURE__ */ React5.createElement("section", { className: menu ? "menu-open" : "" }, /* @__PURE__ */ React5.createElement(Navigation, { key: JSON.stringify(state.config), ...{ state, selected, busy, choose, run } }), menu && /* @__PURE__ */ React5.createElement("button", { className: "scrim", "aria-label": "收起菜单", onClick: () => showMenu(false) }), state.selected !== selected || !state.enabled && selected !== "setup" ? null : selected === "setup" ? /* @__PURE__ */ React5.createElement(Connections, { ...{ state, run, busy, renderFactorySlot, picking, setPicking } }) : selected === "dot" ? /* @__PURE__ */ React5.createElement(Direct, { ...{ state, run, busy }, drafts: drafts.current }) : selected === "inbox" ? /* @__PURE__ */ React5.createElement("div", { className: "history inbox" }, /* @__PURE__ */ React5.createElement("small", null, state.synced ? "上次同步 " + new Date(state.synced).toLocaleString() : "尚未同步"), state.mails.length ? state.mails.map((m) => /* @__PURE__ */ React5.createElement(Letter, { key: m.id, mail: readLetter(m), inbox: true })) : /* @__PURE__ */ React5.createElement("p", null, "暂无 Dot 来信")) : /* @__PURE__ */ React5.createElement(Conversation, { key: selected, ...{ state, selected, run, busy }, drafts: drafts.current })));
 }
 function Launcher({ wide, renderFactorySlot }) {
   const [open, setOpen] = React5.useState(false);
