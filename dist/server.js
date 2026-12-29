@@ -24,7 +24,7 @@ export async function body(req) {
     check(json && typeof json === 'object' && !Array.isArray(json));
     return json;
 }
-export function service(auth, runner, agent, sink) {
+export function service(auth, runner, agent, sink, session) {
     const { grant, key } = auth;
     const commands = new Commands(grant, runner);
     const dispatch = project(grant, runner, commands, agent);
@@ -37,7 +37,7 @@ export function service(auth, runner, agent, sink) {
         try {
             if (stopped.signal.aborted)
                 return false;
-            const next = loadGrant();
+            const next = loadGrant(session);
             return next.key === key && JSON.stringify(next.grant) === JSON.stringify(grant);
         }
         catch {

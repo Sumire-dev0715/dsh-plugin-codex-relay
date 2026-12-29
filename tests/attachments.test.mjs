@@ -86,3 +86,16 @@ test('temporary transfer checks offsets and expiration', () => {
   queue.clear()
   assert.equal(queue.read(scope.id, 'a', 0, 0), undefined)
 })
+
+test('continuous authorization retains the one hour attachment limit', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const queue = transferQueue()
+  const { remote } = attachments({ files: [file] }, false)
+  queue.reserve(remote, { ...scope, until: null })('turn')
+  t.mock.timers.tick(3599999)
+  assert.ok(queue.read(scope.id, 'turn', 0, 0))
+  assert.equal(queue.read('different', 'turn', 0, 0), undefined)
+  t.mock.timers.tick(1)
+  assert.equal(queue.read(scope.id, 'turn', 0, 0), undefined)
+  queue.clear()
+})

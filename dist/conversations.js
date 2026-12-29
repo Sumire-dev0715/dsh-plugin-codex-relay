@@ -31,21 +31,23 @@ export function localSessions(ctx, root, limit) {
 export class Conversations {
     ctx;
     g;
+    grantSession;
     sessions = new Map();
     jobs = new Map();
     busy;
     stopped = false;
     policy;
-    constructor(ctx, g) {
+    constructor(ctx, g, grantSession) {
         this.ctx = ctx;
         this.g = g;
+        this.grantSession = grantSession;
         check(g.agent, 'agent_disabled', 403);
         this.policy = g.agent;
         this.syncSessions();
         replaceRemembered(g.root, sessionIdsOf(this.policy));
     }
     persistSessions(ids) {
-        check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403);
+        check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403);
         setSessions(this.g, ids);
         saveGrant(this.g);
         replaceRemembered(this.g.root, sessionIdsOf(this.policy));
@@ -150,12 +152,12 @@ export class Conversations {
         const model = b.model === undefined ? (prior ? route(prior) : this.policy.routes[0]) : b.model;
         check(typeof model === 'string' && this.policy.routes.includes(model), 'model_not_allowed', 403);
         signal.throwIfAborted();
-        check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403);
+        check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403);
         const a = prior ?? (await this.create(model));
         check(this.allowed(a) && route(a) === model, 'existing_session_model_locked', 409);
         check(a.status === 'idle', 'session_busy', 409);
         signal.throwIfAborted();
-        check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403);
+        check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403);
         const job = { id: randomUUID(), session: a.id, model, status: 'running' };
         this.jobs.set(job.id, job);
         // Observe only this turn, never replay history or expose tool traces.

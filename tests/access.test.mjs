@@ -222,3 +222,57 @@ test('reply is authenticated, limited and scoped to this grant', async () => {
   await post('reply', { ...data, text: 'changed' }, 409)
   sink = undefined
 })
+
+test('continuous grants require explicit owner choice and the original plugin instance', async t => {
+  const { mountPanel } = await import('../dist/panel.js')
+  const { Readable } = await import('node:stream')
+  const session = {}
+  function mount(lifetime) {
+    let handler
+    mountPanel({ webServer: { register(opts) { handler = opts.handler } } }, () => false, () => {},
+      undefined, undefined, lifetime)
+    return async (input, status = 200) => {
+      const req = Readable.from([Buffer.from(JSON.stringify(input))])
+      req.method = 'POST'
+      req.headers = {
+        host: 'localhost:3080', origin: 'http://localhost:3080', 'content-type': 'application/json',
+        'sec-fetch-site': 'same-origin', 'x-insp-panel': '1',
+      }
+      let out
+      const res = { statusCode: 200, setHeader() {}, end(data) { out = JSON.parse(data) } }
+      await handler(req, res, { principal: { kind: 'owner' } })
+      assert.equal(res.statusCode, status)
+      return out
+    }
+  }
+  ctl('off')
+  ctl('init')
+  const control = mount(session)
+  const input = { action: 'on', root, permission: 'read-only' }
+  for (const duration of [{}, { minutes: 481 }, { minutes: null }, { continuous: 'true' }, { minutes: 1, continuous: true }]) {
+    await control({ ...input, ...duration }, 400)
+  }
+  const now = Date.now()
+  t.mock.timers.enable({ apis: ['Date'], now })
+  const timed = await control({ ...input, minutes: 480 })
+  assert.equal(timed.active.until, now + 8 * 3600000)
+  t.mock.timers.tick(8 * 3600000)
+  assert.throws(() => loadGrant(session), /expired/)
+  const { active, saved } = await control({ ...input, continuous: true })
+  assert.equal(active.until, null)
+  assert.equal(saved.continuous, undefined)
+  assert.equal(active.write, false)
+  t.mock.timers.tick(30 * 86400000)
+  assert.equal(loadGrant(session).grant.id, active.id)
+  assert.throws(() => loadGrant(), /session_ended/)
+  assert.equal((await mount({})({ action: 'state' })).active, undefined)
+  const server = service(loadGrant(session), runner, undefined, undefined, session)
+  assert.ok(server.current())
+  const renewed = await control({ ...input, continuous: true })
+  assert.notEqual(renewed.active.id, active.id)
+  assert.equal(server.current(), false)
+  await server.close()
+  await control({ action: 'off' })
+  assert.equal(session.id, undefined)
+  assert.throws(() => loadGrant(session))
+})

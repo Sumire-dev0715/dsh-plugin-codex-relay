@@ -56,13 +56,14 @@ export function project(g: Grant, runner: Runner, commands: Commands, agent?: Co
       case 'health':
         fields()
         return {
-          version: '0.8.3',
+          version: '0.8.4',
           permission: g.permission ?? null,
           bash: !!g.permission,
           agent: !!g.agent,
           write: g.write,
           site: g.site ?? null,
           until: g.until,
+          ...(g.until === null ? { grantId: g.id } : {}),
         }
       case 'bash':
         fields('command', 'timeoutMs', 'requestId')

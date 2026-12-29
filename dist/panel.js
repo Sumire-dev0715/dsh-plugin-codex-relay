@@ -15,15 +15,15 @@ function normalizeRoot(value) {
         ? realpathSync(value)
         : '';
 }
-function activeGrant() {
+function activeGrant(session) {
     try {
-        return loadGrant().grant;
+        return loadGrant(session).grant;
     }
     catch {
         return undefined;
     }
 }
-export function mountPanel(ctx, listening, refresh, liveConversations = () => undefined, liveCommands = () => undefined) {
+export function mountPanel(ctx, listening, refresh, liveConversations = () => undefined, liveCommands = () => undefined, session = {}) {
     // This route belongs exclusively to DSH's authenticated Web host, not port 18765.
     return ctx.webServer.register({
         kind: 'exact',
@@ -51,7 +51,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                     return ids.map((id) => known.get(id) ?? { id, title: id, model: '', status: 'unavailable' });
                 }
                 function state() {
-                    const active = activeGrant();
+                    const active = activeGrant(session);
                     let saved, history = [];
                     try {
                         saved = JSON.parse(readFileSync(preferences, 'utf8'));
@@ -113,7 +113,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                     case 'session-add':
                     case 'session-remove': {
                         check(typeof b.session === 'string' && b.session.length > 0 && b.session.length <= 200, 'invalid_session');
-                        const grant = activeGrant();
+                        const grant = activeGrant(session);
                         const root = typeof b.root === 'string'
                             ? normalizeRoot(b.root)
                             : grant?.agent
@@ -138,7 +138,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                             else
                                 ids.delete(b.session);
                             setSessions(grant, [...ids]);
-                            validate(grant);
+                            validate(grant, session.id);
                             save(grantFile, JSON.stringify(grant));
                             replaceRemembered(grant.root, [...ids]);
                             refresh();
@@ -155,6 +155,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                         break;
                     }
                     case 'off':
+                        session.id = undefined;
                         if (existsSync(grantFile))
                             unlinkSync(grantFile);
                         refresh();
@@ -164,10 +165,15 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                         check(existsSync(keyFile), 'run_init_first');
                         const root = normalizeRoot(b.root);
                         check(root, 'choose_project_directory');
-                        check(Number.isInteger(b.minutes) && b.minutes >= 1 && b.minutes <= 480, 'valid_minutes_1_to_480');
+                        const continuous = b.continuous === true;
+                        check(b.continuous === undefined || typeof b.continuous === 'boolean', 'invalid_duration');
+                        if (continuous)
+                            check(b.minutes === undefined, 'invalid_duration');
+                        else
+                            check(Number.isInteger(b.minutes) && b.minutes >= 1 && b.minutes <= 480, 'valid_minutes_1_to_480');
                         const mode = permission(b.permission);
                         const write = mode !== 'read-only';
-                        const previous = activeGrant();
+                        const previous = activeGrant(session);
                         if (previous?.agent && previous.root !== root) {
                             const previousIds = sessionIdsOf(previous.agent);
                             if (previousIds.length)
@@ -179,7 +185,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                             id: randomUUID(),
                             permission: mode,
                             write,
-                            until: Date.now() + Number(b.minutes) * 60000,
+                            until: continuous ? null : Date.now() + Number(b.minutes) * 60000,
                         };
                         if (b.site) {
                             g.site = Number(b.site);
@@ -197,7 +203,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                             g.agent = { routes, preset, writable: write };
                             setSessions(g, [...sessionIds]);
                         }
-                        validate(g);
+                        validate(g, continuous ? g.id : undefined);
                         if (g.agent) {
                             const providers = ctx.llm.listProviders().map((p) => p.id);
                             check(g.agent.routes.every((r) => providers.includes(r.split('/')[0])), 'provider_unavailable', 422);
@@ -213,6 +219,7 @@ export function mountPanel(ctx, listening, refresh, liveConversations = () => un
                             defaults,
                         }));
                         save(grantFile, JSON.stringify(g));
+                        session.id = continuous ? g.id : undefined;
                         if (g.agent)
                             replaceRemembered(root, g.agent.sessions ?? []);
                         refresh();

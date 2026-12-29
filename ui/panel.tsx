@@ -144,6 +144,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
   const [f, change] = React.useState<any>({
     root: '',
     minutes: 120,
+    continuous: false,
     permission: 'read-only',
     chromium: '/usr/bin/chromium',
     site: '',
@@ -186,6 +187,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
       patch({
         root: a.root ?? '',
         minutes: s.saved?.minutes ?? 120,
+        continuous: s.active?.until === null,
         permission: a.permission === 'workspace-write' ? a.permission : 'read-only',
         site: a.site ?? '',
         chromium: a.chromium ?? '/usr/bin/chromium',
@@ -309,7 +311,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
         await api('on', {
           root: f.root,
           permission: f.permission,
-          minutes: Number(f.minutes),
+          ...(f.continuous ? { continuous: true } : { minutes: Number(f.minutes) }),
           site: f.site,
           chromium: f.chromium,
           agent,
@@ -383,7 +385,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
           <div>
             <b style={{ overflowWrap: 'anywhere' }}>{a.root}</b>
             <small>
-              {a.permission ? labels[a.permission] : '旧授权（命令关闭）'} · {new Date(a.until).toLocaleString()} 到期 · Agent{' '}
+              {a.permission ? labels[a.permission] : '旧授权（命令关闭）'} · {a.until === null ? '持续授权 · 重启后失效' : new Date(a.until).toLocaleString() + ' 到期'} · Agent{' '}
               {a.agent ? '已启用' : '关闭'}
             </small>
           </div>
@@ -399,7 +401,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
               onClick={() =>
                 act(async () => {
                   set(await api('off'))
-                  patch({ agent: false, sessions: [], permission: 'read-only' })
+                  patch({ agent: false, sessions: [], continuous: false, permission: 'read-only' })
                   say('已撤销授权。')
                 })
               }
@@ -429,7 +431,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
               value={f.root}
               placeholder="/home/user/projects/demo"
               onChange={(e) => {
-                patch({ root: e.target.value, sessions: [], permission: 'read-only' })
+                patch({ root: e.target.value, sessions: [], continuous: false, permission: 'read-only' })
                 options({ ...opts, sessions: [] })
               }}
             />
@@ -461,7 +463,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
           busy: false,
           onPicked: (path: string) => {
             setPicking(false)
-            patch({ root: path, sessions: [], permission: 'read-only' })
+            patch({ root: path, sessions: [], continuous: false, permission: 'read-only' })
             options({ ...opts, sessions: [] })
           },
           onCancel: () => setPicking(false),
@@ -470,8 +472,14 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
             say('未完成 · 无法选择文件夹：' + message)
           },
         })}
+        <div>
+          {tick('continuous', '持续授权')}
+          <small>{f.continuous
+            ? '不按时间到期。重启 DSH、重载插件或立即断开后失效。关闭面板不影响授权。'
+            : '限时授权可设为 1–480 分钟。'}</small>
+        </div>
         <div className="row">
-          <label>
+          {!f.continuous && <label>
             有效期（分钟）
             <input
               type="number"
@@ -480,7 +488,7 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
               value={f.minutes}
               onChange={(e) => patch({ minutes: e.target.value })}
             />
-          </label>
+          </label>}
           <label>
             远程会话权限
             <select aria-label="远程会话权限" value={f.permission} onChange={(e) => patch({ permission: e.target.value })}>
@@ -649,9 +657,9 @@ export function RemotePanel({ renderFactorySlot, picking, setPicking }: any) {
       </section>
       <footer>
         <button disabled={busy || !state?.ready || !f.root} className="primary" onClick={enable}>
-          {a ? '应用并重新计时' : '开启授权'}
+          {f.continuous ? (a ? '应用持续授权' : '开启持续授权') : a ? '应用并重新计时' : '开启授权'}
         </button>
-        <small>重新授权会停止运行中的命令并清空结果。授权最长 8 小时。</small>
+        <small>重新授权会停止运行中的命令并清空结果。</small>
       </footer>
       <div role="status">{message}</div>
       {state?.history?.length > 0 && (

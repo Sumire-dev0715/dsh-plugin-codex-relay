@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { timingSafeEqual } from 'node:crypto'
 import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { check, Problem, home, loadGrant } from './config.js'
+import { check, Problem, home, loadGrant, type GrantSession } from './config.js'
 import type { Conversations } from './conversations.js'
 import { Commands } from './commands.js'
 import { project } from './project.js'
@@ -32,7 +32,7 @@ export type ReplySink = {
   deliver(grantId: string, id: string, text: string): 'accepted' | 'unknown' | 'conflict'
 }
 
-export function service(auth: ReturnType<typeof loadGrant>, runner: Runner, agent?: Conversations, sink?: () => ReplySink | undefined) {
+export function service(auth: ReturnType<typeof loadGrant>, runner: Runner, agent?: Conversations, sink?: () => ReplySink | undefined, session?: GrantSession) {
   const { grant, key } = auth
   const commands = new Commands(grant, runner)
   const dispatch = project(grant, runner, commands, agent)
@@ -44,7 +44,7 @@ export function service(auth: ReturnType<typeof loadGrant>, runner: Runner, agen
   const current = () => {
     try {
       if (stopped.signal.aborted) return false
-      const next = loadGrant()
+      const next = loadGrant(session)
       return next.key === key && JSON.stringify(next.grant) === JSON.stringify(grant)
     } catch {
       return false

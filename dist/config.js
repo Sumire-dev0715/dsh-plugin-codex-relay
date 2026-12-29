@@ -49,9 +49,12 @@ export function check(ok, msg = 'bad_request', code = 400) {
     if (!ok)
         throw new Problem(code, msg);
 }
-export function validate(g) {
+export function validate(g, liveId) {
     check(g && typeof g.id === 'string' && /^[a-f0-9-]{36}$/.test(g.id), 'invalid_grant');
-    check(Number.isSafeInteger(g.until) && g.until > Date.now() && g.until <= Date.now() + 8 * 3600000, 'expired', 403);
+    if (g.until === null)
+        check(liveId === g.id, 'session_ended', 403);
+    else
+        check(Number.isSafeInteger(g.until) && g.until > Date.now() && g.until <= Date.now() + 8 * 3600000, 'expired', 403);
     check(typeof g.write === 'boolean' &&
         isAbsolute(g.root) &&
         realpathSync(g.root) === g.root &&
@@ -95,13 +98,16 @@ function secureRead(path) {
     check(s.isFile() && s.nlink === 1 && !(s.mode & 0o077) && s.uid === process.getuid?.(), 'unsafe_permissions');
     return readFileSync(path, 'utf8').trim();
 }
-export function loadGrant() {
+export function loadGrant(session) {
     const dir = lstatSync(home);
     check(dir.isDirectory() && !(dir.mode & 0o077) && dir.uid === process.getuid?.(), 'unsafe_config');
-    const grant = validate(JSON.parse(secureRead(grantFile)));
+    const grant = validate(JSON.parse(secureRead(grantFile)), session?.id);
+    return { grant, key: loadKey() };
+}
+export function loadKey() {
     const key = secureRead(keyFile);
     check(/^[A-Za-z0-9_-]{43}$/.test(key), 'bad_key');
-    return { grant, key };
+    return key;
 }
 export function saveGrant(g) {
     const tmp = grantFile + '.' + randomUUID();

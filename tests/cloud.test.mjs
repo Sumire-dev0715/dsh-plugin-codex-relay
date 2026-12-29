@@ -19,3 +19,11 @@ test('first and continued requests use a versioned public file, with verificatio
     if (chat) assert.match(body, /仅继续原 Codex 对话 original/)
   }
 })
+
+test('continuous Dot tasks check the specific grant, not just a null deadline', () => {
+  const turn = { chat: 'demo', id: 'example', until: null, grantId: 'unique-id', prompt: 'hello' }
+  for (const chat of [null, { task: 'original' }]) {
+    const { body } = message({ env: 'pod' }, turn, chat)
+    assert.match(body, /until 为 null 且 grantId 等于 unique-id/)
+  }
+})

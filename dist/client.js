@@ -130,7 +130,7 @@ var React3 = __toESM(require("react"), 1);
 
 // src/cloud.js
 var repository = "Sumire-dev0715/dsh-plugin-codex-relay";
-var tag = "v0.8.3";
+var tag = "v0.8.4";
 var digest = "a428a3a76a90bb16c0a48c2c9b9d1f5f8001e7268446ea1c631c7ddd483cfa62";
 var file = "skills/dsh-remote-tools/client.py";
 var download = `https://raw.githubusercontent.com/${repository}/refs/tags/${tag}/${file}`;
@@ -610,6 +610,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
   const [f, change] = React6.useState({
     root: "",
     minutes: 120,
+    continuous: false,
     permission: "read-only",
     chromium: "/usr/bin/chromium",
     site: "",
@@ -649,6 +650,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
       patch({
         root: a2.root ?? "",
         minutes: s.saved?.minutes ?? 120,
+        continuous: s.active?.until === null,
         permission: a2.permission === "workspace-write" ? a2.permission : "read-only",
         site: a2.site ?? "",
         chromium: a2.chromium ?? "/usr/bin/chromium",
@@ -756,7 +758,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
       await api("on", {
         root: f.root,
         permission: f.permission,
-        minutes: Number(f.minutes),
+        ...f.continuous ? { continuous: true } : { minutes: Number(f.minutes) },
         site: f.site,
         chromium: f.chromium,
         agent
@@ -811,14 +813,14 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
     if (!query) return true;
     return (s.title + " " + s.model + " " + s.id).toLowerCase().includes(query);
   });
-  return /* @__PURE__ */ React6.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React6.createElement("style", null, css), /* @__PURE__ */ React6.createElement("header", null, /* @__PURE__ */ React6.createElement("h2", null, "项目连接"), /* @__PURE__ */ React6.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React6.createElement("small", null, "DSH Codex Relay · ", "0.8.3", "　仅限已认证的私有连接"), /* @__PURE__ */ React6.createElement(Guide, null), a && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React6.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", new Date(a.until).toLocaleString(), " 到期 · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React6.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement(
+  return /* @__PURE__ */ React6.createElement("div", { className: "insp-panel" }, /* @__PURE__ */ React6.createElement("style", null, css), /* @__PURE__ */ React6.createElement("header", null, /* @__PURE__ */ React6.createElement("h2", null, "项目连接"), /* @__PURE__ */ React6.createElement("span", { className: "flag " + (state?.listening ? "live" : "") }, state?.listening ? "本机已监听" : a ? "等待监听" : "未授权")), /* @__PURE__ */ React6.createElement("small", null, "DSH Codex Relay · ", "0.8.4", "　仅限已认证的私有连接"), /* @__PURE__ */ React6.createElement(Guide, null), a && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement("b", { style: { overflowWrap: "anywhere" } }, a.root), /* @__PURE__ */ React6.createElement("small", null, a.permission ? labels[a.permission] : "旧授权（命令关闭）", " · ", a.until === null ? "持续授权 · 重启后失效" : new Date(a.until).toLocaleString() + " 到期", " · Agent", " ", a.agent ? "已启用" : "关闭")), a.agent && /* @__PURE__ */ React6.createElement("small", null, "默认模型　", a.agent.routes[0]), /* @__PURE__ */ React6.createElement("div", null, /* @__PURE__ */ React6.createElement(
     "button",
     {
       className: "stop",
       disabled: busy,
       onClick: () => act(async () => {
         set(await api("off"));
-        patch({ agent: false, sessions: [], permission: "read-only" });
+        patch({ agent: false, sessions: [], continuous: false, permission: "read-only" });
         say("已撤销授权。");
       })
     },
@@ -840,7 +842,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
       value: f.root,
       placeholder: "/home/user/projects/demo",
       onChange: (e) => {
-        patch({ root: e.target.value, sessions: [], permission: "read-only" });
+        patch({ root: e.target.value, sessions: [], continuous: false, permission: "read-only" });
         options({ ...opts, sessions: [] });
       }
     }
@@ -873,7 +875,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
     busy: false,
     onPicked: (path) => {
       setPicking(false);
-      patch({ root: path, sessions: [], permission: "read-only" });
+      patch({ root: path, sessions: [], continuous: false, permission: "read-only" });
       options({ ...opts, sessions: [] });
     },
     onCancel: () => setPicking(false),
@@ -881,7 +883,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
       setPicking(false);
       say("未完成 · 无法选择文件夹：" + message2);
     }
-  }), /* @__PURE__ */ React6.createElement("div", { className: "row" }, /* @__PURE__ */ React6.createElement("label", null, "有效期（分钟）", /* @__PURE__ */ React6.createElement(
+  }), /* @__PURE__ */ React6.createElement("div", null, tick("continuous", "持续授权"), /* @__PURE__ */ React6.createElement("small", null, f.continuous ? "不按时间到期。重启 DSH、重载插件或立即断开后失效。关闭面板不影响授权。" : "限时授权可设为 1–480 分钟。")), /* @__PURE__ */ React6.createElement("div", { className: "row" }, !f.continuous && /* @__PURE__ */ React6.createElement("label", null, "有效期（分钟）", /* @__PURE__ */ React6.createElement(
     "input",
     {
       type: "number",
@@ -974,7 +976,7 @@ function RemotePanel({ renderFactorySlot, picking, setPicking }) {
         /* @__PURE__ */ React6.createElement("path", { d: "M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6m4-6v6" })
       )
     ));
-  })) : /* @__PURE__ */ React6.createElement("small", null, "尚未授权任何已打开对话。Codex 新建的对话会自动出现在这里。"), /* @__PURE__ */ React6.createElement("div", { className: "row" }, f.sessions?.length > 3 && /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: () => setShowAllSessions((v) => !v) }, showAllSessions ? "收起对话" : `展开全部 ${f.sessions.length} 个对话`), /* @__PURE__ */ React6.createElement("button", { type: "button", disabled: busy, onClick: openAddSession }, "+ 添加对话")), /* @__PURE__ */ React6.createElement("small", null, "只添加可信对话。共享后远端可查询会话 ID 并继续对话，历史上下文可能影响模型回复。")), /* @__PURE__ */ React6.createElement("footer", null, /* @__PURE__ */ React6.createElement("button", { disabled: busy || !state?.ready || !f.root, className: "primary", onClick: enable }, a ? "应用并重新计时" : "开启授权"), /* @__PURE__ */ React6.createElement("small", null, "重新授权会停止运行中的命令并清空结果。授权最长 8 小时。")), /* @__PURE__ */ React6.createElement("div", { role: "status" }, message), state?.history?.length > 0 && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("h3", null, "最近的访问"), state.history.map((r, i) => /* @__PURE__ */ React6.createElement("small", { key: i }, new Date(r.at).toLocaleString(), "　", r.op, "　HTTP ", r.status))), adding && /* @__PURE__ */ React6.createElement(
+  })) : /* @__PURE__ */ React6.createElement("small", null, "尚未授权任何已打开对话。Codex 新建的对话会自动出现在这里。"), /* @__PURE__ */ React6.createElement("div", { className: "row" }, f.sessions?.length > 3 && /* @__PURE__ */ React6.createElement("button", { type: "button", onClick: () => setShowAllSessions((v) => !v) }, showAllSessions ? "收起对话" : `展开全部 ${f.sessions.length} 个对话`), /* @__PURE__ */ React6.createElement("button", { type: "button", disabled: busy, onClick: openAddSession }, "+ 添加对话")), /* @__PURE__ */ React6.createElement("small", null, "只添加可信对话。共享后远端可查询会话 ID 并继续对话，历史上下文可能影响模型回复。")), /* @__PURE__ */ React6.createElement("footer", null, /* @__PURE__ */ React6.createElement("button", { disabled: busy || !state?.ready || !f.root, className: "primary", onClick: enable }, f.continuous ? a ? "应用持续授权" : "开启持续授权" : a ? "应用并重新计时" : "开启授权"), /* @__PURE__ */ React6.createElement("small", null, "重新授权会停止运行中的命令并清空结果。")), /* @__PURE__ */ React6.createElement("div", { role: "status" }, message), state?.history?.length > 0 && /* @__PURE__ */ React6.createElement("section", null, /* @__PURE__ */ React6.createElement("h3", null, "最近的访问"), state.history.map((r, i) => /* @__PURE__ */ React6.createElement("small", { key: i }, new Date(r.at).toLocaleString(), "　", r.op, "　HTTP ", r.status))), adding && /* @__PURE__ */ React6.createElement(
     "div",
     {
       className: "modal",

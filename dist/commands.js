@@ -85,7 +85,7 @@ export class Commands {
         check(typeof command === 'string' && command.trim() && !command.includes('\0') && command.length <= 32768, 'invalid_command');
         check(typeof timeoutMs === 'number' && Number.isInteger(timeoutMs) && timeoutMs >= 100 && timeoutMs <= maxDuration, 'invalid_timeout');
         check(requestId === undefined || (typeof requestId === 'string' && /^[\w-]{1,80}$/.test(requestId)), 'invalid_request_id');
-        const remaining = this.grant.until - Date.now();
+        const remaining = this.grant.until === null ? maxDuration : this.grant.until - Date.now();
         check(remaining > 0, 'expired', 403);
         // Keep small replay receipts longer than the output. Never re-run a known
         // command just because its log has already been evicted.

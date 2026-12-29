@@ -10,6 +10,7 @@ import {
   sessionIdsOf,
   setSessions,
   type Grant,
+  type GrantSession,
 } from './config.js'
 import { matches, type Session, type Host } from './harness.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -103,6 +104,7 @@ export class Conversations {
   constructor(
     private ctx: Dsh,
     private g: Grant,
+    private grantSession?: GrantSession,
   ) {
     check(g.agent, 'agent_disabled', 403)
     this.policy = g.agent
@@ -110,7 +112,7 @@ export class Conversations {
     replaceRemembered(g.root, sessionIdsOf(this.policy))
   }
   private persistSessions(ids: string[]) {
-    check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403)
+    check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403)
     setSessions(this.g, ids)
     saveGrant(this.g)
     replaceRemembered(this.g.root, sessionIdsOf(this.policy))
@@ -224,12 +226,12 @@ export class Conversations {
     const model = b.model === undefined ? (prior ? route(prior) : this.policy.routes[0]) : b.model
     check(typeof model === 'string' && this.policy.routes.includes(model), 'model_not_allowed', 403)
     signal.throwIfAborted()
-    check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403)
+    check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403)
     const a = prior ?? (await this.create(model))
     check(this.allowed(a) && route(a) === model, 'existing_session_model_locked', 409)
     check(a.status === 'idle', 'session_busy', 409)
     signal.throwIfAborted()
-    check(!this.stopped && loadGrant().grant.id === this.g.id, 'disabled', 403)
+    check(!this.stopped && loadGrant(this.grantSession).grant.id === this.g.id, 'disabled', 403)
     const job: Job = { id: randomUUID(), session: a.id, model, status: 'running' }
     this.jobs.set(job.id, job)
     // Observe only this turn, never replay history or expose tool traces.

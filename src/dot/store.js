@@ -122,7 +122,7 @@ export function openStore(path, dir) {
         ensure(chat?.account === account && chat.project === scope.root, '请切回原项目和账号，或新建对话')
       }
       const { model, effort, tier } = preferences(input)
-      const turn = { id, prompt, model, effort, tier, files: input.files || [], chat: chat?.id || uid(), until: scope.until }
+      const turn = { id, prompt, model, effort, tier, files: input.files || [], chat: chat?.id || uid(), until: scope.until, grantId: scope.id }
       let task
       const now = Date.now()
       db.exec('BEGIN IMMEDIATE')

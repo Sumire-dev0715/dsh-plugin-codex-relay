@@ -15,6 +15,7 @@ import {
   setSessions,
   validate,
   type Grant,
+  type GrantSession,
 } from './config.js'
 import { localSessions, type Conversations, type Dsh } from './conversations.js'
 import type { Commands } from './commands.js'
@@ -36,9 +37,9 @@ function normalizeRoot(value: unknown) {
     ? realpathSync(value)
     : ''
 }
-function activeGrant() {
+function activeGrant(session: GrantSession) {
   try {
-    return loadGrant().grant
+    return loadGrant(session).grant
   } catch {
     return undefined
   }
@@ -49,6 +50,7 @@ export function mountPanel(
   refresh: () => void,
   liveConversations: () => Conversations | undefined = () => undefined,
   liveCommands: () => Commands | undefined = () => undefined,
+  session: GrantSession = {},
 ) {
   // This route belongs exclusively to DSH's authenticated Web host, not port 18765.
   return ctx.webServer.register({
@@ -85,7 +87,7 @@ export function mountPanel(
           return ids.map((id) => known.get(id) ?? { id, title: id, model: '', status: 'unavailable' })
         }
         function state() {
-          const active = activeGrant()
+          const active = activeGrant(session)
           let saved,
             history: unknown[] = []
           try {
@@ -152,7 +154,7 @@ export function mountPanel(
               typeof b.session === 'string' && b.session.length > 0 && b.session.length <= 200,
               'invalid_session',
             )
-            const grant = activeGrant()
+            const grant = activeGrant(session)
             const root =
               typeof b.root === 'string'
                 ? normalizeRoot(b.root)
@@ -175,7 +177,7 @@ export function mountPanel(
                 ids.add(b.session)
               } else ids.delete(b.session)
               setSessions(grant, [...ids])
-              validate(grant)
+              validate(grant, session.id)
               save(grantFile, JSON.stringify(grant))
               replaceRemembered(grant.root, [...ids])
               refresh()
@@ -192,6 +194,7 @@ export function mountPanel(
             break
           }
           case 'off':
+            session.id = undefined
             if (existsSync(grantFile)) unlinkSync(grantFile)
             refresh()
             result = state()
@@ -200,13 +203,16 @@ export function mountPanel(
             check(existsSync(keyFile), 'run_init_first')
             const root = normalizeRoot(b.root)
             check(root, 'choose_project_directory')
-            check(
+            const continuous = b.continuous === true
+            check(b.continuous === undefined || typeof b.continuous === 'boolean', 'invalid_duration')
+            if (continuous) check(b.minutes === undefined, 'invalid_duration')
+            else check(
               Number.isInteger(b.minutes) && b.minutes >= 1 && b.minutes <= 480,
               'valid_minutes_1_to_480',
             )
             const mode = permission(b.permission)
             const write = mode !== 'read-only'
-            const previous = activeGrant()
+            const previous = activeGrant(session)
             if (previous?.agent && previous.root !== root) {
               const previousIds = sessionIdsOf(previous.agent)
               if (previousIds.length) replaceRemembered(previous.root, previousIds)
@@ -217,7 +223,7 @@ export function mountPanel(
               id: randomUUID(),
               permission: mode,
               write,
-              until: Date.now() + Number(b.minutes) * 60000,
+              until: continuous ? null : Date.now() + Number(b.minutes) * 60000,
             }
             if (b.site) {
               g.site = Number(b.site)
@@ -238,7 +244,7 @@ export function mountPanel(
               g.agent = { routes, preset, writable: write }
               setSessions(g, [...sessionIds])
             }
-            validate(g)
+            validate(g, continuous ? g.id : undefined)
             if (g.agent) {
               const providers = ctx.llm.listProviders().map((p) => p.id)
               check(
@@ -261,6 +267,7 @@ export function mountPanel(
               }),
             )
             save(grantFile, JSON.stringify(g))
+            session.id = continuous ? g.id : undefined
             if (g.agent) replaceRemembered(root, g.agent.sessions ?? [])
             refresh()
             result = state()

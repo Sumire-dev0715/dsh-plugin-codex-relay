@@ -17,7 +17,7 @@ python3 client.py list '{"path":"src","offset":0}'
 python3 client.py read '{"path":"src/main.ts","offset":1,"limit":120}'
 ```
 
-先核对授权、有效期、写权限和站点。未授权时停止，不尝试获取其他凭据。目录每页 200 项。
+先核对授权、有效期、写权限和站点。`until` 为 `null` 且有 `grantId` 表示持续授权，仅在当前插件实例运行期间有效。未授权时停止，不尝试获取其他凭据。目录每页 200 项。
 
 用 `python3 client.py edit -` 从标准输入读取 JSON。写入超时先检查实际内容，版本冲突先重读。
 
@@ -72,4 +72,4 @@ python3 client.py agent '{"session":"会话ID","prompt":"解释第一项建议"}
 
 ## Dot Bridge 回传
 
-仅在原始任务明确要求时使用。先核对 `health` 返回的 `until` 与任务中指定的值完全相同。用 `python3 client.py reply -` 从标准输入接收 JSON，字段为任务给定的 `id` 和纯文本 `text`（最多 64 KiB）。不得附带凭据。授权变更或回传失败时告知 Dot。
+仅在原始任务明确要求时使用。先核对 `health` 返回的 `until` 与任务中指定的值完全相同。持续授权还必须核对 `grantId`，缺失或不匹配时停止。用 `python3 client.py reply -` 从标准输入接收 JSON，字段为任务给定的 `id` 和纯文本 `text`（最多 64 KiB）。不得附带凭据。授权变更或回传失败时告知 Dot。

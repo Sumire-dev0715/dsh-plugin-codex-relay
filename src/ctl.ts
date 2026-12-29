@@ -15,6 +15,8 @@ import {
   grantFile,
   home,
   loadGrant,
+  loadKey,
+  Problem,
   keyFile,
   validate,
   check,
@@ -45,7 +47,14 @@ async function main([command, arg, ...flags]: string[]) {
       console.log('已撤销本机授权。')
       return
     case 'check': {
-      const { key } = loadGrant()
+      let key: string
+      try {
+        key = loadGrant().key
+      } catch (err) {
+        // Only the running Web plugin can verify a session-scoped grant.
+        if (!(err instanceof Problem) || err.message !== 'session_ended') throw err
+        key = loadKey()
+      }
       const { request } = await import('node:http')
       const code = await new Promise<number | undefined>((resolve, reject) => {
         const req = request(
@@ -74,7 +83,12 @@ async function main([command, arg, ...flags]: string[]) {
         console.log('off')
         return
       }
-      console.log(loadGrant().grant)
+      try {
+        console.log(loadGrant().grant)
+      } catch (err) {
+        if (!(err instanceof Problem) || err.message !== 'session_ended') throw err
+        console.log('持续授权仅在原插件实例中有效。请用 check 确认当前连接。')
+      }
       return
     case 'on': {
       check(existsSync(keyFile), 'run init first')

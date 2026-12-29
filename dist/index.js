@@ -17,6 +17,8 @@ export const inject = [
 ];
 export function apply(ctx) {
     ctx.effect(() => {
+        const session = {};
+        let disposed = false;
         let running;
         let closing;
         let retry = 0;
@@ -33,20 +35,25 @@ export function apply(ctx) {
                 });
         }
         function refresh() {
+            if (disposed)
+                return;
             if (running && !running.current())
                 stop();
             if (running || closing || Date.now() < retry)
                 return;
             let auth;
             try {
-                auth = loadGrant();
+                auth = loadGrant(session);
+                if (auth.grant.until !== null)
+                    session.id = undefined;
             }
             catch {
+                session.id = undefined;
                 return;
             }
             let instance;
             try {
-                instance = service(auth, maintenance(ctx, auth.grant.root, auth.grant.permission ?? (auth.grant.write ? 'workspace-write' : 'read-only')), auth.grant.agent ? new Conversations(ctx, auth.grant) : undefined, dot.sink);
+                instance = service(auth, maintenance(ctx, auth.grant.root, auth.grant.permission ?? (auth.grant.write ? 'workspace-write' : 'read-only')), auth.grant.agent ? new Conversations(ctx, auth.grant, session) : undefined, dot.sink, session);
             }
             catch (e) {
                 console.warn('[remote-tools] start failed', e?.name ?? 'failed');
@@ -62,10 +69,12 @@ export function apply(ctx) {
             });
             instance.server.listen(port, '127.0.0.1');
         }
-        const detach = mountPanel(ctx, () => Boolean(running?.server.listening && running.current()), refresh, () => (running?.current() ? running.conversations : undefined), () => (running?.current() ? running.commands : undefined));
+        const detach = mountPanel(ctx, () => Boolean(running?.server.listening && running.current()), refresh, () => (running?.current() ? running.conversations : undefined), () => (running?.current() ? running.commands : undefined), session);
         const timer = setInterval(refresh, 1000);
         timer.unref();
         return async () => {
+            disposed = true;
+            session.id = undefined;
             dot.close();
             detach();
             clearInterval(timer);

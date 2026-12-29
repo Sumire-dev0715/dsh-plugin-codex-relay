@@ -59,7 +59,7 @@ export function transferQueue() {
             return id => {
                 if (!size)
                     return;
-                const expires = Math.min(scope.until, Date.now() + 3600000);
+                const expires = Math.min(scope.until === null ? Infinity : scope.until, Date.now() + 3600000);
                 const timer = setTimeout(() => release(id), Math.max(0, expires - Date.now())).unref();
                 used += size;
                 entries.set(id, { grant: scope.id, expires, files, timer, size });
