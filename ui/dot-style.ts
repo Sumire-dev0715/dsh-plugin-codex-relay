@@ -79,6 +79,17 @@ export const css = `
       @keyframes relay-refresh{to{transform:rotate(360deg)}}
       @media(prefers-reduced-motion:reduce){.dotbox .check-mail[aria-busy=true] svg{animation:none}}
       .dotbox .chat{padding:0 18px 18px}
+      .dotbox .web-settings img{display:block;max-width:100%;max-height:220px;margin:8px auto}
+      .dotbox .web-settings,.dotbox .web-bind,.dotbox .web-info{overflow-wrap:anywhere}
+      .dotbox .web-settings [aria-pressed=true],.dotbox .web-bar [aria-pressed=true]{background:var(--fill);border-color:#6484ff;opacity:1}
+      .dotbox .web-bar{font-size:13px}
+      .dotbox .web-bar .inline,.dotbox .web-bind .inline,.dotbox .web-settings .inline{margin:10px 0;display:flex;gap:6px;flex-wrap:wrap}
+      .dotbox .web-bind .inline{justify-content:center}
+      .dotbox .web-bind label{text-align:left}
+      .dotbox .web-info{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font-size:12px;padding:8px}
+      .dotbox .web-info label{display:flex;align-items:center;gap:6px}
+      .dotbox .web-info input{width:auto}
+      .dotbox .switcher{flex-wrap:wrap}
       .dotbox .chat .history{padding:22px 10px}
       .dotbox .chat .history:has(.welcome){display:grid;place-items:center}
       .dotbox .welcome{text-align:center;max-width:480px;padding:18px 0}

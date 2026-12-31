@@ -29,7 +29,7 @@ function Thumbnail({ file }) {
   return url && <img src={url} alt={file.name}/>
 }
 
-export function Composer({ draft, edit, busy, blocked, waiting, submit, action, direct = false, destination }) {
+export function Composer({ draft, edit, busy, blocked, waiting, submit, action, direct = false, web = false, destination }) {
   const area = React.useRef(null)
   const upload = React.useRef(null)
   const [error, warn] = React.useState('')
@@ -77,7 +77,7 @@ export function Composer({ draft, edit, busy, blocked, waiting, submit, action, 
       onDrop={e => { e.preventDefault(); drag(false); add(e.dataTransfer.files) }}>
       {!!files.length && <div className="attachments">
         {files.map((file, i) => {
-          const route = direct || (image(file) && emailImages) ? '邮件' : 'Tailscale'
+          const route = direct || (!web && image(file) && emailImages) ? '邮件' : 'Tailscale'
           return <div key={i} className="attachment" title={file.name + ' · ' + size(file.size) + ' · ' + route}>
             {image(file) ? <Thumbnail file={file}/> : <><Icon name="file" size={24}/><div><span>{file.name}</span><small>{size(file.size)}</small></div></>}
             <span className="route">{route}</span>
@@ -94,7 +94,7 @@ export function Composer({ draft, edit, busy, blocked, waiting, submit, action, 
         <input type="file" hidden multiple ref={upload} onChange={e => { add(e.target.files); e.target.value = '' }}/>
         <button className="tool" aria-label="添加附件" title="添加图片或文件" disabled={busy}
           onClick={() => upload.current.click()}><Icon name="plus" size={22}/></button>
-        {direct ? <small className="direct-to">{destination}</small> : <>
+        {web ? <small className="direct-to">使用网页模型</small> : direct ? <small className="direct-to">{destination}</small> : <>
           <button type="button" className="tool email-images" data-hint={mailTip} aria-label={mailTip}
             aria-pressed={emailImages} disabled={busy} onClick={() => edit({ emailImages: !emailImages })}>
             <Icon name="inbox"/>

@@ -10,11 +10,15 @@
 
 [安装指南](INSTALL.md) · [更新与回退](UPDATE.md) · [授权和命令日志](docs/WEB.md) · [安全说明](docs/SECURITY.md)
 
+## 继续已有网页会话（预览）
+
+在 **连接设置 → 网页连接** 选本机 Edge、Linux Chrome 或 VPS。推荐通过 SSH 连接 VPS，保留云端到本机的 Tailscale 回传。详见[网页会话与 SSH 部署](docs/BROWSER.md)。
+
 ## 从 DSH 发起任务（可选）
 
 在 **连接设置 → Gmail 与 Dot** 启用 Dot，连接 Gmail，确认 Google 账号、Dot 邮箱和云环境。选 **新聊天** 创建 Codex 任务，或选 **Dot** 直接发邮件。未关联的来信仍可在收件箱查看。
 
-每个聊天对应一个由 Dot 创建的 Codex 对话，追问自动回到同一对话。新聊天进入默认文件夹，可在侧栏分类，文件夹信息仅保存在本机。
+每个 Gmail 聊天对应一个由 Dot 创建的 Codex 对话，追问自动回到同一对话。新聊天进入默认文件夹，可在侧栏分类，文件夹信息仅保存在本机。
 
 在输入框粘贴截图或拖入文件。Codex 默认通过 Tailscale 取件，点亮信封可让本次图片随邮件发送。
 

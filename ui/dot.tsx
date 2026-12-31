@@ -8,6 +8,7 @@ import { RemotePanel } from './panel'
 import { Direct } from './direct'
 import { Icon } from './icon'
 import { Navigation } from './navigation'
+import { WebSettings, WebBinding, devices } from './web'
 import { css } from './dot-style'
 
 async function api(op, args = {}) {
@@ -72,22 +73,26 @@ function MailSettings({ state, run, busy }) {
       </button>
       <button disabled={busy} onClick={() => run('toggle', { enabled: false })}>停用 Dot</button>
     </div>
-    <small>停用 Dot 会退出登录并停止回传，本机历史保留。</small>
+    <small>停用 Dot 会退出 Gmail 并停止邮件任务回传，保留本机历史。</small>
   </div>
 }
 
 function Connections({ state, run, busy, renderFactorySlot, picking, setPicking }) {
-  const [remote, choose] = React.useState(!state.enabled || state.connected)
+  const [remote, choose] = React.useState(state.device ? 'web' : !state.dotEnabled || state.connected)
   return <main className="connections">
     <div className="switcher" aria-label="连接设置" role="group">
-      <button aria-pressed={remote} onClick={() => choose(true)}>远程工具</button>
-      <button aria-pressed={!remote} onClick={() => choose(false)}>Gmail 与 Dot</button>
+      <button aria-pressed={remote === true} onClick={() => choose(true)}>远程工具</button>
+      <button aria-pressed={remote === 'web'} onClick={() => choose('web')}>网页连接</button>
+      <button aria-pressed={remote === false} onClick={() => choose(false)}>Gmail 与 Dot</button>
     </div>
-    <div className="history" hidden={!remote}>
+    <div className="history" hidden={remote !== true}>
       <RemotePanel {...{ renderFactorySlot, picking, setPicking }} />
     </div>
-    <div className="history" hidden={remote}>
-      {state.enabled ? <MailSettings {...{ state, run, busy }} /> : <div className="intro">
+    <div className="history" hidden={remote !== 'web'}>
+      {remote === 'web' && <WebSettings key={state.device} {...{ state, run, busy }}/>}
+    </div>
+    <div className="history" hidden={remote !== false}>
+      {state.dotEnabled ? <MailSettings {...{ state, run, busy }} /> : <div className="intro">
         <h3>从 DSH 发起 Codex 任务</h3>
         <p>Dot 通过 Gmail 接收任务，回复和对话记录保存在本机。只用远程连接时无需开启。</p>
         <button className="primary" disabled={busy} onClick={() => run('toggle', { enabled: true })}>启用 Dot 对话</button>
@@ -125,7 +130,10 @@ function Turn({ turn, mails }) {
       {turn.prompt}
     </article>
     <article>
-      {!turn.answer && latest?.notice
+      {turn.device ? <><b>{devices[turn.device]}</b>
+        {turn.answer || (turn.status !== 'sent' ? '未确认发送结果，请先检查原网页。'
+          : turn.relay ? '已点击提交，等待 Tailscale 回传…' : '已点击提交，请在原网页查看回复。')}</>
+        : !turn.answer && latest?.notice
         ? <div className="notice" role="status"><b>Dot · {latest.notice}</b>{latest.hint}</div>
         : <><b>Codex</b>{turn.answer || (turn.status === 'sent' ? '邮件已发出，等待回传…' : '发送未确认，请检查 Gmail 已发送邮件。')}</>}
       {mails.map(m => <Letter key={m.id} mail={m} />)}
@@ -135,6 +143,12 @@ function Turn({ turn, mails }) {
 
 function Conversation({ state, selected, run, busy, drafts, remember }) {
   const chat = state.chats.find(c => c.id === selected)
+  const { device, scope, config } = state
+  const [mail, setMail] = React.useState(!device || (chat && !chat.page && state.dotEnabled))
+  const web = !!chat?.standalone || (!!device && !(mail && state.dotEnabled))
+  const [reply, setReply] = React.useState(true)
+  const relay = !!scope && reply
+  const args = { device, config, grant: scope?.id, chatId: selected, page: chat?.page }
   const last = state.turns.at(-1)
   const saved = state.choices || last
   const [draft, setDraft] = React.useState(() => drafts.get(selected) || {
@@ -155,14 +169,28 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
   React.useEffect(() => {
     history.current.scrollTop = history.current.scrollHeight
   }, [last?.id, last?.answer])
-  const blocked = state.restoring ? '正在恢复 Gmail 连接…'
+  const blocked = web ? (
+    !device ? '请在连接设置中选择浏览器' : !chat?.page ? '请先绑定网页会话'
+    : chat.project && scope && chat.project !== scope.root ? '请切回原项目 ' + chat.project
+    : draft.files?.length && !relay ? '附件需要开启 Tailscale 回传' : ''
+  ) : state.restoring ? '正在恢复 Gmail 连接…'
     : !state.connected ? '请在连接设置中确认 Google 账号和 Dot 邮箱'
     : !state.scope ? '请先在「连接设置 → 远程工具」中授权项目'
     : chat && chat.project !== state.scope.root ? '请切回原项目 ' + chat.project
     : selected && !chat ? '请重新选择对话' : ''
-  const needsTask = chat && (!chat.task || !!chat.review)
+  const needsTask = !web && chat && (!chat.task || !!chat.review)
   async function submit() {
-    const result = await run('send', {
+    let result
+    if (web) {
+      const preview = await run('webShow', args)
+      if (!preview) return
+      if (!preview.blank) return window.alert('网页已有草稿，请先处理原网页输入栏。')
+      if (preview.busy && !window.confirm('「' + chat.title + '」正在运行。将本条消息作为引导发送？')) return
+      result = await run('webSend', {
+        ...args, id: draft.id, prompt: draft.text.trim() ? draft.text : '请查看附件。',
+        files: draft.files, relay, mode: preview.busy ? 'steer' : 'send',
+      })
+    } else result = await run('send', {
       prompt: draft.text.trim() ? draft.text : '请查看附件。', files: draft.files, emailImages: draft.emailImages,
       tier: draft.tier, id: draft.id, grant: state.scope.id,
       chatId: selected, config: state.config, model: draft.model, effort: draft.effort,
@@ -173,8 +201,25 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
     }
   }
   return <main className="chat">
+    {!!device && <div className="web-bar">
+      <div className="inline">
+        <button aria-pressed={web} disabled={busy} onClick={() => setMail(false)}>{devices[device]}</button>
+        {state.dotEnabled && !chat?.standalone && <button disabled={busy} aria-pressed={!web} onClick={() => setMail(true)}>Gmail 与 Dot</button>}
+        {web && chat?.page && <>
+          <button disabled={busy} onClick={() => run('webShow', args)} title={chat.page}>切到此会话</button>
+          {!chat.standalone && <button disabled={busy} onClick={() => {
+            if (window.confirm('解除网页绑定并保留原 Dot 记录？')) run('webUnlink', args)
+          }}>解除网页绑定</button>}
+        </>}
+      </div>
+      {web && chat && !chat.page && !chat.review && <WebBinding {...{ chat, state, busy, run }}/>}
+    </div>}
     <div className="history" ref={history}>
-      {!chat && <div className="welcome">
+      {!chat && web && <div className="welcome">
+        <h3>继续网页会话</h3>
+        <WebBinding {...{ chat, state, busy, run }}/>
+      </div>}
+      {!chat && !web && <div className="welcome">
         <h3>今天想让 Codex 做什么？</h3>
         <p>首条消息会让 Dot 在 {state.config?.env || '云环境'} 新建 Codex 对话，追问自动续接。</p>
       </div>}
@@ -186,11 +231,16 @@ function Conversation({ state, selected, run, busy, drafts, remember }) {
         ? '正在建立对话，等待 Dot 确认。可以先写追问，或点「检查来信」。'
         : '发送未确认，请先检查 Gmail 已发送邮件。'}
     </small>}
-    {!needsTask && state.scope && state.config && <div className="task-info">
+    {web && !!chat?.page && !!device && <div className="web-info">
+      {scope ? <label><input type="checkbox" checked={relay} disabled={busy} onChange={e => setReply(e.target.checked)}/>
+        Tailscale 回传及附件 · {scope.root.split('/').pop()}</label> : <small>当前无项目授权，回复请在原网页查看。</small>}
+      <small>{relay ? '本轮会附带回传说明' : '只发送原文'} · 会话 {chat.page.slice(-8)}</small>
+    </div>}
+    {!web && !needsTask && state.scope && state.config && <div className="task-info">
       <span title={state.scope.root}>{state.scope.root.split('/').pop()} · {state.config.env}</span>
     </div>}
-    {!chat?.review && <Composer {...{ draft, edit, busy, submit }} blocked={blocked} waiting={needsTask}
-      action={chat ? '发送追问' : '发送任务'}/>}
+    {!chat?.review && (!web || chat?.page) && <Composer {...{ draft, edit, busy, submit, web }} blocked={blocked} waiting={needsTask}
+      action={web ? '发送到网页' : chat ? '发送追问' : '发送任务'}/>}
   </main>
 }
 
@@ -249,7 +299,7 @@ function Dialog({ close, renderFactorySlot }) {
       if (op === 'login' && !tab) throw Error('请允许本机网页打开登录窗口')
       if (op === 'send' || op === 'deleteChat' || op === 'save' || op === 'toggle') await preferences.current
       const result = await api(op, args)
-      if (result.url) {
+      if (op === 'login' && result.url) {
         tab.opener = null
         tab.location.replace(result.url)
       }
@@ -265,7 +315,7 @@ function Dialog({ close, renderFactorySlot }) {
       return result
     } catch (err) {
       if (tab) tab.close()
-      warn(op === 'send' || op === 'direct' ? err.message + '。请先检查对话记录再决定是否重试。' : err.message)
+      warn(op === 'send' || op === 'webSend' || op === 'direct' ? err.message + '。请先检查对话记录再决定是否重试。' : err.message)
     } finally { setBusy(false) }
   }
   function choose(id) {
@@ -278,7 +328,7 @@ function Dialog({ close, renderFactorySlot }) {
   const problem = warning || state?.error || viewError
   const mailIssue = state?.connected && mail.error
   const mailHint = mailIssue ? mail.error + '。将自动重试，点击可立即检查来信。' : '检查来信'
-  const connection = mailIssue ? (/重新连接|授权已失效/.test(mail.error) ? '请重连 Gmail' : '收信延迟')
+  const connection = state?.device && !state.dotEnabled ? devices[state.device] : mailIssue ? (/重新连接|授权已失效/.test(mail.error) ? '请重连 Gmail' : '收信延迟')
     : state?.restoring ? '正在恢复 Gmail…' : state?.connected ? 'Gmail 已连接' : state?.waiting ? '等待 Google 授权' : state?.identity ? '请确认账号' : 'Gmail 未连接'
   return <dialog ref={dialog} className="dotbox" onCancel={event => {
     if (menu) { event.preventDefault(); showMenu(false) }
@@ -311,7 +361,7 @@ function Dialog({ close, renderFactorySlot }) {
           <small>{state.synced ? '上次同步 ' + new Date(state.synced).toLocaleString() : '尚未同步'}</small>
           {state.mails.length ? state.mails.map(m => <Letter key={m.id} mail={readLetter(m)} inbox />)
             : <p>暂无 Dot 来信</p>}
-        </div> : <Conversation key={selected} {...{ state, selected, run, busy, remember }} drafts={drafts.current} />}
+        </div> : <Conversation key={selected + state.device + !!state.dotEnabled} {...{ state, selected, run, busy, remember }} drafts={drafts.current} />}
     </section>}
   </dialog>
 }

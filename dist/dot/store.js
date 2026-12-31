@@ -1,3 +1,4 @@
+import { matchesTask } from './browser.js';
 import { bindings } from './binding.js';
 import { folders } from './folders.js';
 import { importLegacy } from './migrate.js';
@@ -25,6 +26,12 @@ export function openStore(path, dir) {
       turn TEXT PRIMARY KEY REFERENCES turns(id), model TEXT NOT NULL, effort TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS message_options(
       id TEXT PRIMARY KEY, tier TEXT NOT NULL, files TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS web_bindings(
+      chat TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+      page TEXT NOT NULL UNIQUE, standalone INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS web_turns(
+      turn TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+      device TEXT NOT NULL, relay INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS direct_messages(
       id TEXT PRIMARY KEY, account TEXT NOT NULL, prompt TEXT NOT NULL, thread TEXT, created INTEGER);
     CREATE INDEX IF NOT EXISTS direct_by_account ON direct_messages(account,created);
@@ -68,7 +75,72 @@ export function openStore(path, dir) {
         ensure(!turnById(id) && !query('SELECT 1 FROM direct_messages WHERE id=?').get(id), '已提交过，请查看记录');
         ensure(typeof prompt === 'string' && prompt.trim() && prompt.length <= 16000, '消息需在 1 到 16000 字符之间');
     }
+    function webTarget(account, scope, chatId) {
+        owned(account, chatId);
+        const c = chatById(chatId);
+        const row = query('SELECT * FROM web_bindings WHERE chat=?').get(chatId);
+        ensure(row, '请先绑定网页会话');
+        if (!row.standalone)
+            ensure(matchesTask(row.page, links.route(chatId)), '原任务已变化');
+        ensure(!c.project || !scope || c.project === scope.root, '请切回绑定时的项目');
+        return { ...row, project: c.project };
+    }
     return {
+        webTarget,
+        webReply: id => !!query('SELECT 1 FROM web_turns WHERE turn=? AND relay=1').get(id),
+        firstAccount(account) {
+            // Only chats created before the first Gmail setup have the empty namespace.
+            db.exec('BEGIN IMMEDIATE');
+            try {
+                query("UPDATE chats SET account=? WHERE account='{}'").run(account);
+                query("UPDATE folders SET account=? WHERE account='{}'").run(account);
+                db.exec('COMMIT');
+            }
+            catch (err) {
+                db.exec('ROLLBACK');
+                throw err;
+            }
+        },
+        bindWeb(account, scope, { chatId, page, title }) {
+            ensure(typeof page === 'string' && /^[0-9A-F]{20}$/.test(page), '网页标识无效');
+            const existing = query('SELECT chat FROM web_bindings WHERE page=?').get(page);
+            if (existing) {
+                ensure(!chatId || chatId === existing.chat, '网页已经绑定其他对话');
+                webTarget(account, scope, existing.chat);
+                return existing.chat;
+            }
+            const id = chatId || uid();
+            if (chatId) {
+                owned(account, chatId);
+                ensure(chatById(id).project === scope?.root, '请切回原项目');
+                ensure(matchesTask(page, links.route(id)), '当前网页与 Dot 确认的原任务不一致');
+                ensure(!query('SELECT 1 FROM web_bindings WHERE chat=?').get(id), '请先解除旧网页绑定');
+            }
+            else {
+                ensure(typeof title === 'string' && title.trim() && title.length <= 80 && !/[\x00-\x1f]/.test(title), '请输入聊天名称');
+                const bound = query('SELECT task FROM bindings WHERE task IS NOT NULL').all();
+                ensure(!bound.some(r => matchesTask(page, r.task)), '该任务已有 Dot 聊天，请在原聊天中绑定');
+            }
+            db.exec('BEGIN IMMEDIATE');
+            try {
+                if (!chatId) {
+                    query('INSERT INTO chats VALUES(?,?,?,?,?,?)').run(id, account, scope?.root || '', title.trim(), '', Date.now());
+                    links.create(id);
+                }
+                query('INSERT INTO web_bindings VALUES(?,?,?)').run(id, page, chatId ? 0 : 1);
+                db.exec('COMMIT');
+            }
+            catch (err) {
+                db.exec('ROLLBACK');
+                throw err;
+            }
+            return id;
+        },
+        unlinkWeb(account, chatId, page) {
+            owned(account, chatId);
+            const row = query('DELETE FROM web_bindings WHERE chat=? AND page=? AND standalone=0').run(chatId, page);
+            ensure(row.changes, '只能解除 Dot 聊天的网页绑定');
+        },
         organize(account, data) {
             const { op, chatId, name } = data;
             ensure(op !== 'bind', '仅支持由 Dot 新建的对话');
@@ -122,21 +194,29 @@ export function openStore(path, dir) {
         },
         previous: () => query('SELECT config FROM bootstrap').get()?.config,
         close: () => db.close(),
-        begin(account, scope, input) {
+        begin(account, scope, input, web = null) {
             const { id, prompt, chatId } = input;
             validate(id, prompt);
             ensure(!input.target && !input.existingTask && !input.task, '仅支持由 Dot 新建的对话');
             const chat = chatId ? chatById(chatId) : null;
-            if (chatId) {
+            if (web) {
+                const target = webTarget(account, scope, chatId);
+                ensure(target.page === web.page && (!web.relay || (scope && (!target.project || target.project === scope.root))), '请检查网页和授权项目');
+            }
+            else if (chatId) {
                 ensure(chat?.account === account && chat.project === scope.root, '请切回原项目和账号，或新建对话');
             }
             const { model, effort, tier } = preferences(input);
-            const turn = { id, prompt, model, effort, tier, files: input.files || [], chat: chat?.id || uid(), until: scope.until, grantId: scope.id };
+            const turn = { id, prompt, model, effort, tier, files: input.files || [], chat: chat?.id || uid(), until: scope?.until, grantId: scope?.id };
             let task;
             const now = Date.now();
             db.exec('BEGIN IMMEDIATE');
             try {
-                if (chat)
+                if (web) {
+                    if (web.relay && !chat.project)
+                        query('UPDATE chats SET project=? WHERE id=?').run(scope.root, chat.id);
+                }
+                else if (chat)
                     task = links.route(chat.id);
                 else {
                     query('INSERT INTO chats VALUES(?,?,?,?,?,?)')
@@ -144,10 +224,13 @@ export function openStore(path, dir) {
                     links.create(turn.chat);
                 }
                 query('INSERT INTO turns(id,chat,grant,prompt,status,created) VALUES(?,?,?,?,?,?)')
-                    .run(id, turn.chat, scope.id, prompt, 'unknown', now);
-                remember(turn.chat, turn);
+                    .run(id, turn.chat, web && !web.relay ? '' : scope.id, prompt, 'unknown', now);
+                if (web)
+                    query('INSERT INTO web_turns VALUES(?,?,?)').run(id, web.device, +web.relay);
+                else
+                    remember(turn.chat, turn);
                 record(id, turn.files, tier);
-                if (model || effort)
+                if (!web && (model || effort))
                     query('INSERT INTO turn_preferences(turn,model,effort) VALUES(?,?,?)')
                         .run(id, model, effort);
                 db.exec('COMMIT');
@@ -166,6 +249,8 @@ export function openStore(path, dir) {
         },
         deliver(grant, id, text) {
             const turn = turnById(id);
+            if (!grant)
+                return 'unknown';
             const result = delivery(turn, grant, text);
             if (result === 'accepted' && turn.answer == null)
                 query('UPDATE turns SET answer=? WHERE id=? AND answer IS NULL').run(text, id);
@@ -174,7 +259,7 @@ export function openStore(path, dir) {
         since: account => query('SELECT since FROM sync WHERE account=?').get(account)?.since,
         seen: (account, id) => !!query('SELECT 1 FROM mails WHERE account=? AND id=?').get(account, id),
         receive(account, mail) {
-            const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=? ' +
+            const turns = query('SELECT t.id,t.thread FROM turns t JOIN chats c ON c.id=t.chat WHERE c.account=? AND NOT EXISTS(SELECT 1 FROM web_turns w WHERE w.turn=t.id) ' +
                 'UNION ALL SELECT id,thread FROM direct_messages WHERE account=?').all(account, account);
             const id = linkMail(mail, turns);
             const chat = id && turnById(id)?.chat;
@@ -196,8 +281,8 @@ export function openStore(path, dir) {
         },
         view(account, selected) {
             const folders = library.list(account);
-            const chats = query(`SELECT c.id,c.project,coalesce(s.alias,c.title) AS title,c.created,b.task,b.review,coalesce(f.folder,'default') AS folder
-        FROM chats c JOIN bindings b ON b.chat=c.id LEFT JOIN chat_folders f ON f.chat=c.id
+            const chats = query(`SELECT c.id,c.project,coalesce(s.alias,c.title) AS title,c.created,b.task,b.review,w.page,w.standalone,coalesce(f.folder,'default') AS folder
+        FROM chats c JOIN bindings b ON b.chat=c.id LEFT JOIN web_bindings w ON w.chat=c.id LEFT JOIN chat_folders f ON f.chat=c.id
         LEFT JOIN chat_settings s ON s.chat=c.id WHERE c.account=? ORDER BY (SELECT max(created) FROM turns WHERE chat=c.id) DESC,c.rowid DESC`).all(account);
             if (selected === 'dot') {
                 const direct = query(`SELECT d.id, d.prompt AS body, d.created, d.thread, 1 AS outgoing, o.files
@@ -209,8 +294,8 @@ export function openStore(path, dir) {
             }
             const active = chats.find(c => c.id === selected);
             const choices = active && query('SELECT model,effort,tier FROM chat_settings WHERE chat=? AND model IS NOT NULL').get(active.id);
-            const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort,o.tier,o.files ' +
-                'FROM turns t LEFT JOIN turn_preferences p ON p.turn=t.id LEFT JOIN message_options o ON o.id=t.id WHERE t.chat=? ORDER BY t.created,t.rowid').all(active.id) : [];
+            const turns = active ? query('SELECT t.id,t.prompt,t.status,t.answer,t.created,p.model,p.effort,o.tier,o.files,w.device,w.relay ' +
+                'FROM turns t LEFT JOIN web_turns w ON w.turn=t.id LEFT JOIN turn_preferences p ON p.turn=t.id LEFT JOIN message_options o ON o.id=t.id WHERE t.chat=? ORDER BY t.created,t.rowid').all(active.id) : [];
             const mails = selected === 'inbox'
                 ? query('SELECT * FROM mails WHERE account=? ORDER BY created DESC LIMIT 100').all(account)
                 : query('SELECT m.* FROM mails m JOIN turns t ON m.turn=t.id WHERE m.account=? AND t.chat=? ORDER BY m.created').all(account, active?.id || '');

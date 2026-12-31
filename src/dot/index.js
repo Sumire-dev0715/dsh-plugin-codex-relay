@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { ensure, message, Notice, settings } from './core.js'
+import { browserDriver } from './browser.js'
+import { webControl } from './web.js'
 import { openStore } from './store.js'
 import { google } from './google.js'
 import { syncMail, send } from './mail.js'
@@ -29,7 +31,7 @@ async function input(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'))
 }
 
-export function bridge(dir, current, gmail) {
+export function bridge(dir, current, gmail, web = { mail: true }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const path = join(dir, 'relay.json')
   const previous = existsSync(path) ? path : join(dir, 'settings.json')
@@ -45,15 +47,24 @@ export function bridge(dir, current, gmail) {
     const scope = data.op === 'direct' ? null : current()
     const key = account()
     if (data.op === 'view') {
-      void gmail.restore?.(config?.sender)
-      const status = gmail.status()
+      if (web.mail) void gmail.restore?.(config?.sender)
+      const status = web.mail ? gmail.status() : {}
       return {
         config, scope, ...status,
         connected: !!config && config.sender === status.identity, ...db.view(key, data.selected || ''),
       }
     }
+    const same = () => ensure(config ? JSON.stringify(settings(data.config || {})) === key : !data.config,
+      '设置已变化，请重新选择聊天')
+    if (typeof data.op === 'string' && data.op.startsWith('web')) {
+      same()
+      ensure(!sending, '请等待上一次操作完成')
+      sending = true
+      try { return await webControl(data, { web, db, key, scope, current, transfers }) }
+      finally { sending = false }
+    }
     if (['remember', 'renameChat', 'deleteChat', 'move', 'createFolder', 'renameFolder', 'deleteFolder'].includes(data.op)) {
-      ensure(config && JSON.stringify(settings(data.config || {})) === key, '设置已变化，请重新选择聊天')
+      same()
       if (data.op === 'deleteChat') {
         ensure(!sending, '请等待本次发送完成')
         ensure(data.confirm === true, '请确认删除本机聊天')
@@ -61,6 +72,7 @@ export function bridge(dir, current, gmail) {
       } else db.organize(key, data)
       return {}
     }
+    ensure(web.mail, 'Gmail 与 Dot 未启用')
     if (data.op === 'sync') {
       const api = gmail.api(config?.sender)
       syncing ??= syncMail(api, db, key, config.dot).finally(() => { syncing = undefined })
@@ -104,6 +116,7 @@ export function bridge(dir, current, gmail) {
       const next = settings(data.config)
       const tmp = path + '.' + randomUUID()
       writeFileSync(tmp, JSON.stringify(next), { flag: 'wx', mode: 0o600 })
+      if (!config) db.firstAccount(JSON.stringify(next))
       renameSync(tmp, path)
       if (JSON.stringify(next) !== key) transfers.clear()
       config = next
@@ -119,9 +132,13 @@ export function bridge(dir, current, gmail) {
   }
   return {
     control,
+    disconnect: () => gmail.disconnect(),
     sink: {
-      attachment: transfers.read,
+      attachment(grant, id, index, offset) {
+        if (web.mail || db.webReply(id)) return transfers.read(grant, id, index, offset)
+      },
       deliver(grant, id, text) {
+        if (!web.mail && !db.webReply(id)) return 'unknown'
         const status = db.deliver(grant, id, text)
         if (status === 'accepted') transfers.release(id)
         return status
@@ -146,6 +163,14 @@ export function mountDot(ctx, current) {
   catch (err) {
     if (err.code === 'ENOENT') enabled = ['settings.json', 'conversations.sqlite'].some(file => existsSync(join(dir, file)))
   }
+  const devices = ['', 'edge', 'linux', 'ssh', 'vps']
+  const choice = join(dir, 'browser')
+  const web = { ...browserDriver(dir), mail: enabled, device: '' }
+  if (existsSync(choice)) {
+    const device = readFileSync(choice, 'utf8')
+    if (devices.includes(device)) web.device = device
+  }
+  const state = () => ({ enabled: web.mail || !!web.device, dotEnabled: web.mail, device: web.device })
   function prepare() {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const info = lstatSync(dir)
@@ -153,26 +178,38 @@ export function mountDot(ctx, current) {
       '请检查 ~/.config/dsh-dot-bridge 目录属主并将权限设为 700')
   }
   async function handle(data) {
+    if (data.op === 'setBrowser') {
+      ensure(devices.includes(data.device), '请选择有效设备')
+      ensure(!app || app.idle(), '请等待本次收发完成')
+      prepare()
+      const tmp = choice + '.' + randomUUID()
+      writeFileSync(tmp, data.device, { flag: 'wx', mode: 0o600 })
+      renameSync(tmp, choice)
+      if (web.device === 'linux' && data.device !== 'linux') void web.close()
+      web.device = data.device
+      if (!state().enabled) { app?.close(); app = undefined }
+      return state()
+    }
     if (data.op === 'toggle') {
       ensure(typeof data.enabled === 'boolean', '请确认开关状态')
       prepare()
       if (!data.enabled) {
         ensure(!app || app.idle(), '请等待本次收发结束')
-        if (app) app.close(true)
+        if (app && web.device) app.disconnect()
+        else if (app) { app.close(true); app = undefined }
         else google(join(dir, 'google.json')).disconnect()
-        app = undefined
       }
       writeFileSync(flag, data.enabled ? '1' : '0', { mode: 0o600 })
-      enabled = data.enabled
-      return { enabled }
+      web.mail = data.enabled
+      return state()
     }
-    if (data.op === 'status' || (!enabled && data.op === 'view')) return { enabled }
-    ensure(enabled, 'Dot 对话未启用')
+    if (data.op === 'status' || (!state().enabled && data.op === 'view')) return state()
+    ensure(state().enabled, '对话未启用')
     if (!app) {
       prepare()
-      app = bridge(dir, current, google(join(dir, 'google.json')))
+      app = bridge(dir, current, google(join(dir, 'google.json')), web)
     }
-    return { enabled, ...await app.control(data) }
+    return { ...state(), ...await app.control(data) }
   }
   const detach = ctx.webServer.register({
     kind: 'exact', path: '/dot-bridge/control', auth: 'required',
@@ -191,5 +228,5 @@ export function mountDot(ctx, current) {
       }
     },
   })
-  return { sink: () => app?.sink, close() { detach(); app?.close() } }
+  return { sink: () => app?.sink, close() { detach(); app?.close(); void web.close() } }
 }

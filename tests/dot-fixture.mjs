@@ -1,9 +1,22 @@
 // Loaded only by the disposable DSH child. No real Google requests.
+import child from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+import { promisify } from 'node:util'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 
 assert.ok(existsSync(join(process.env.HOME, '.disposable-remote-test')))
+// A disposable SSH client config pins the test host and only permits loopback.
+// DSH is launched with a temporary HOME, but OpenSSH consults the passwd entry.
+const originalExec = child.execFile
+const execute = promisify(originalExec)
+child.execFile = (...args) => originalExec(...args)
+Object.defineProperty(child.execFile, promisify.custom, { value(cmd, args, ...rest) {
+  if (cmd === '/usr/bin/ssh') args = ['-F',join(process.env.HOME,'ssh.conf'),...args]
+  return execute(cmd,args,...rest)
+}, configurable:true })
+syncBuiltinESMExports()
 const original = globalThis.fetch
 let subject, direct
 const messages = {

@@ -1,3 +1,6 @@
+import { windowServer } from '../src/dot/vps.js'
+import { linuxAction } from '../src/dot/browser.js'
+import { randomBytes } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { spawn, execFileSync } from 'node:child_process'
 import { join, resolve } from 'node:path'
@@ -461,6 +464,48 @@ try {
     })
     assert.equal(disabled.status, 403)
     console.log('Dot consent, delivery, mailbox, mobile and opt-out passed')
+    if (process.env.RELAY_TEST_SSH) {
+      const {sshLab}=await import('./ssh-web.mjs')
+      const vps=await browser.newContext({serviceWorkers:'block'})
+      await vps.route('**/*',r=>r.fulfill({contentType:'text/html',body:`<!doctype html><meta charset=utf-8>
+        <main><div id="prompt-textarea" contenteditable="true"></div>
+        <button onclick="window.message=document.querySelector('div').innerText">发送</button></main>`}))
+      const target=await vps.newPage()
+      await target.goto('https://chatgpt.com/local/01234567-89ab-cdef-0123-456789abcdef')
+      const secret=randomBytes(32).toString('hex')
+      const lab=await sshLab(windowServer(secret,req=>linuxAction(target,req)),secret)
+      try {
+        writeFileSync(join(home,'ssh.conf'),readFileSync(lab.config),{mode:0o600})
+        await page.setViewportSize({width:1280,height:800})
+        await click('网页连接')
+        await click('VPS · SSH')
+        await click('检查连接')
+        await box.getByText(/输入栏为空/).waitFor()
+        await shot('web-ssh')
+        await click('新聊天')
+        await box.getByLabel('聊天名称').fill('浏览器会话')
+        await click('识别当前网页')
+        await click('绑定当前网页')
+        await box.getByText('浏览器会话',{exact:true}).first().waitFor()
+        await box.locator('textarea').fill('真实 SSH 模拟任务')
+        await box.locator('textarea').press('Enter')
+        await box.getByText(/等待 Tailscale 回传/).waitFor()
+        const sent=await target.evaluate(()=>window.message)
+        assert.ok(sent.endsWith('真实 SSH 模拟任务'))
+        const turn=sent.match(/reply --turn ([0-9a-f]{32})/)[1]
+        const reply=await fetch('http://127.0.0.1:18765/v1/reply',{
+          method:'POST',headers:{authorization:'Bearer '+key,'Content-Type':'application/json'},
+          body:JSON.stringify({id:turn,text:'SSH 测试回传成功'}),
+        })
+        assert.equal(reply.status,200)
+        await box.getByText(/SSH 测试回传成功/).waitFor()
+        await shot('web-result')
+        await page.setViewportSize({width:390,height:760})
+        await shot('mobile-web')
+        assert.ok(await box.locator('.chat').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+        console.log('DSH owner UI -> real SSH -> Linux browser fixture -> authenticated Relay reply passed')
+      } finally {lab.close();await vps.close()}
+    }
   }
 } catch (err) {
   console.error(err.stack?.split('\n').find(line => line.includes('dot-web.mjs:')))

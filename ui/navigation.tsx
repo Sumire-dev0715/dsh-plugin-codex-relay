@@ -66,13 +66,13 @@ export function Navigation({ state, selected, choose, busy, run }) {
   return <><nav aria-label="聊天导航">
     {state.enabled && <>
       {item('', '新聊天', 'compose')}
-      {item('dot', 'Dot', 'dot')}
-      {item('inbox', 'Dot 收件箱', 'inbox')}
+      {state.dotEnabled && item('dot', 'Dot', 'dot')}
+      {state.dotEnabled && item('inbox', 'Dot 收件箱', 'inbox')}
       <div className="sortbar">
         <span>{byName ? '名称' : '最近'}</span>
         <button type="button" aria-label={byName ? '按最近时间排序' : '按名称排序'}
           title={byName ? '按最近时间排序' : '按名称排序'} onClick={() => sort(!byName)}><Icon name="sort" size={17}/></button>
-        <button type="button" disabled={!state.config || busy} aria-label="新建文件夹" title="新建文件夹"
+        <button type="button" disabled={(!state.config && !state.device) || busy} aria-label="新建文件夹" title="新建文件夹"
           onClick={() => edit({})}><Icon name="addFolder" size={18}/></button>
       </div>
       {action && !action.chat && <Organizer key={action.folder?.id || 'new'}
